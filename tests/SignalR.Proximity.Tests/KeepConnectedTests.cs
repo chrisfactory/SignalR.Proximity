@@ -85,17 +85,68 @@ public class KeepConnectedTests
     }
 
     [Fact]
-    public async Task A_refusal_after_a_cut_ends_the_attempts_and_is_logged()
+    public async Task A_refusal_after_a_cut_is_logged_once_and_the_page_comes_back()
     {
         var server = await StartServerAsync();
         await using var node = await NodeClient.StartAsync(_address, keepConnected: true);
         await node.GetAsync("started");
         await server.DisposeAsync();
 
-        await using var next = await StartServerAsync(withHub: false);
-
+        // What a proxy answers while the server is being replaced.
+        var absent = await StartServerAsync(withHub: false);
         await Eventually.TrueAsync(() => node.Errors.Any(e => e.Contains("The server refuses the connection of proximity.tests.contracts.itestcontract")));
+        await Task.Delay(500);
+        await absent.DisposeAsync();
+        await using var next = await StartServerAsync();
+
+        await Eventually.TrueAsync(() => _visits.OfNode == 2);
+        await ReceivesAsync(next, node);
+        Assert.Single(node.Errors, e => e.Contains("The server refuses the connection of"));
+    }
+
+    [Fact]
+    public async Task A_page_can_restart_as_soon_as_a_start_has_failed()
+    {
+        await using var node = await NodeClient.StartAsync(_address, keepConnected: true);
+        await node.GetAsync("restartWhenDisconnected");
+        await using (await StartServerAsync(withHub: false))
+            await Eventually.TrueAsync(() => node.States.Contains("Disconnected"));
+
+        // The restart is refused too, on its own account: it is a new attempt.
+        await Eventually.TrueAsync(() => node.States.Count(s => s == "Connecting") == 2);
+    }
+
+    [Fact]
+    public async Task A_page_that_stops_then_starts_without_waiting_is_connected()
+    {
+        await using var server = await StartServerAsync();
+        await using var node = await NodeClient.StartAsync(_address);
+
+        await node.GetAsync("stopThenStart");
+        await Task.Delay(Eventually.Quiet);
+        Assert.Equal("Connected", await node.GetAsync("state"));
+        await ReceivesAsync(server, node);
+
+        // The last call wins, both ways.
+        await node.GetAsync("stop");
+        await node.GetAsync("startThenStop");
+        await Task.Delay(Eventually.Quiet);
         Assert.Equal("Disconnected", await node.GetAsync("state"));
+        await node.GetAsync("start");
+        await ReceivesAsync(server, node);
+    }
+
+    [Fact]
+    public async Task A_page_that_stops_then_starts_before_the_server_ends_up_connected()
+    {
+        await using var node = await NodeClient.StartAsync(_address, keepConnected: true);
+        var restarted = node.RunAsync("stopThenStart");
+        await Task.Delay(500);
+
+        await using var server = await StartServerAsync();
+
+        Assert.False((await restarted).TryGetProperty("error", out var error), error.ToString());
+        await ReceivesAsync(server, node);
     }
 
     private static string FreeAddress()

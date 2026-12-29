@@ -1,5 +1,5 @@
-import type { HubConnection } from "@microsoft/signalr";
 import { ProximityContract } from "./contract";
+import type { HubLink } from "./link";
 /** Sends the methods of a contract to the participants it targets. */
 export interface ProximityNotifier<TContract> {
     /** Everyone, this connection included. */
@@ -16,7 +16,10 @@ export interface ProximityNotifier<TContract> {
     toOthersInGroup(group: string): Sender<TContract>;
     toClients(...connectionIds: string[]): Sender<TContract>;
 }
-/** The methods of a contract, each returning a promise that ends once the server has processed the message. */
+/**
+ * The methods of a contract. Messages leave in the order of the calls, as they were at the time of the call.
+ * Each returns a promise that ends once the server has processed the message. An error goes to whoever awaits it, or to the logger when nobody does.
+ */
 export type Sender<TContract> = {
     readonly [Method in keyof TContract]: Sending<TContract[Method]>;
 };
@@ -45,5 +48,5 @@ type Sending<TMethod> = TMethod extends {
     (...a: A): Promise<void>;
     (...b: B): Promise<void>;
 } : TMethod extends (...a: infer A) => void ? (...a: A) => Promise<void> : never;
-export declare function createNotifier<TContract>(connection: HubConnection, contract: ProximityContract<TContract>): ProximityNotifier<TContract>;
+export declare function createNotifier<TContract>(link: HubLink, contract: ProximityContract<TContract>): ProximityNotifier<TContract>;
 export {};

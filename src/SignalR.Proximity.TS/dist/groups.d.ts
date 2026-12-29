@@ -1,10 +1,9 @@
-import { HubConnection } from "@microsoft/signalr";
+import type { HubLink } from "./link";
 /** The groups of a connection. The server forgets them when the connection is cut: this joins them again once it is back. */
 export declare class JoinedGroups {
-    private readonly _connection;
-    private readonly _onError;
+    private readonly _link;
     private readonly _names;
-    constructor(_connection: HubConnection, _onError: (error: unknown) => void);
+    constructor(_link: HubLink);
     join(groups: readonly string[]): Promise<void>;
     quit(groups: readonly string[]): Promise<void>;
     /** For a connection that is back after a cut. One request per group: the server joins none when it refuses one. */

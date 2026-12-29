@@ -73,11 +73,13 @@ public sealed class TestServer : IAsyncDisposable
     }
 
     /// <summary>A connection that the test still has to start.</summary>
-    public IConnection<TContract> Connect<TContract>(string? user = null, Action<IProximityEndPointBuilder>? configure = null)
+    public IConnection<TContract> Connect<TContract>(string? user = null, Action<IProximityEndPointBuilder>? configure = null,
+        Action<Microsoft.AspNetCore.Http.Connections.Client.HttpConnectionOptions>? configureHttp = null)
     {
         var connection = GetEndPoint(configure).Connect<TContract>(o =>
         {
             if (user != null) o.Headers["username"] = user;
+            configureHttp?.Invoke(o);
         });
         _cleanup.Add(() => connection.StopAsync());
         return connection;

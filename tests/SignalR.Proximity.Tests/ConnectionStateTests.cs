@@ -73,4 +73,57 @@ public class RemoteConnectionStateTests() : ConnectionStateTests(HubLocation.Rem
         Assert.False(await start.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(HubConnectionState.Disconnected, connection.State);
     }
+
+    [Fact]
+    public async Task A_start_that_is_cancelled_does_not_hide_the_other_one()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        var gate = new Gate();
+        var connection = server.Connect<ITestContract>(configure: b => b.UseRetryPolicy([.. Enumerable.Repeat(TimeSpan.FromMilliseconds(50), 100)]), configureHttp: gate.Configure);
+        var connected = 0;
+        connection.OnConnected(() => { Interlocked.Increment(ref connected); });
+        using var cancellation = new CancellationTokenSource();
+        var (cancelled, other) = (connection.StartAsync(cancellation.Token), connection.StartAsync());
+        await Task.Delay(Eventually.Quiet);
+
+        cancellation.Cancel();
+        try { await cancelled; } catch (OperationCanceledException) { }
+        Assert.Equal(HubConnectionState.Connecting, connection.State);
+        gate.Open = true;
+
+        Assert.True(await other);
+        Assert.Equal(HubConnectionState.Connected, connection.State);
+        await Eventually.TrueAsync(() => connected == 1);
+    }
+
+    [Fact]
+    public async Task Stopping_then_starting_without_waiting_ends_up_connected()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        var connection = await server.ConnectAsync<ITestContract>();
+        for (var i = 0; i < 200; i++)
+            _ = connection.Notifier.ToAll().NotifyAsync(t => t.Text("waiting"));
+
+        var stop = connection.StopAsync();
+        Assert.True(await connection.StartAsync());
+
+        await stop;
+        await Task.Delay(Eventually.Quiet);
+        Assert.Equal(HubConnectionState.Connected, connection.State);
+        await connection.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("still there"));
+    }
+
+    /// <summary>A network that only works once open.</summary>
+    private sealed class Gate : DelegatingHandler
+    {
+        public volatile bool Open;
+
+        public void Configure(Microsoft.AspNetCore.Http.Connections.Client.HttpConnectionOptions options) =>
+            options.HttpMessageHandlerFactory = inner => { InnerHandler ??= inner; return this; };
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Open ? base.SendAsync(request, cancellationToken) : throw new HttpRequestException("closed");
+
+        protected override void Dispose(bool disposing) { } // shared by the attempts
+    }
 }

@@ -65,7 +65,7 @@ namespace SignalR.Proximity
             {
                 // Cut again: the next return joins it.
                 if (_connection.State == HubConnectionState.Connected)
-                    _queue.Report(new InvalidOperationException($"The connection came back after a cut, but could not join the group '{name}' again.", ex));
+                    _queue.Report($"The connection of {_queue.Contract} is back, but could not join the group '{name}' again.", ex);
             }
         }
 

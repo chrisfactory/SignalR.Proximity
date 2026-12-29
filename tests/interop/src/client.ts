@@ -23,7 +23,10 @@ const handler: ITestContract = {
 const endPoint = new ProximityEndPoint(process.argv[2]).withUserName("node");
 const keepConnected = process.argv[3] === "keepConnected";
 if (keepConnected) endPoint.keepConnected(100);
-const connection = endPoint.connect(testContract);
+const logger = process.argv[4];
+if (logger === "function") endPoint.withLogger(error => emit("logged", { message: error.message }));
+if (logger === "logger") endPoint.withLogger({ log: (level, message) => emit("logged", { level, message }) });
+const connection = endPoint.connect(testContract, process.argv[5] || undefined);
 connection.client.attach(handler);
 connection.onStateChanged(state => emit("state", { state }));
 connection.onConnected(() => { throw new Error("careless subscriber"); });
@@ -33,14 +36,37 @@ connection.onConnected(() => emit("unwanted"))();
 
 const notifier = connection.notifier.toAll();
 const step: Step = { fullName: "read", state: "InProgress", note: null, total: 3, day: "2026-12-29" };
+// Nobody awaits these.
+const forget = (text: string) => { notifier.Text(text); };
 const commands: Record<string, (...args: any[]) => unknown> = {
     send: (method: keyof ITestContract, ...args: unknown[]) => (notifier[method] as (...a: unknown[]) => unknown)(...args),
     attach: () => connection.client.attach(handler),
     detach: () => connection.client.detach(handler),
+    forget,
+    burst: (count: number) => {
+        for (let i = 0; i < count; i++) forget(`${i}`);
+        return connection.stop();
+    },
+    sendThenChange: () => {
+        const changing = { ...step };
+        notifier.Move(changing);
+        changing.fullName = "changed";
+    },
+    forgetGroups: () => { connection.client.joinGroups("a"); },
     join: (...groups: string[]) => connection.client.joinGroups(...groups),
     quit: (...groups: string[]) => connection.client.quitGroups(...groups),
     start: () => connection.start(),
     connectionId: () => connection.connectionId,
+    // An application that wants its connection back, whatever ended it.
+    restartWhenDisconnected: () => {
+        const end = connection.onStateChanged(state => {
+            if (state !== "Disconnected") return;
+            end();
+            connection.start().catch(error => emit("restartFailed", { error: String(error) }));
+        });
+    },
+    stopThenStart: () => { connection.stop(); return connection.start(); },
+    startThenStop: () => { connection.start().catch(() => { }); return connection.stop(); },
     started: () => starting,
     stop: () => connection.stop(),
     state: () => connection.state,

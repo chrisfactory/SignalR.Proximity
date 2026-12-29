@@ -241,7 +241,7 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - when names were kept as in C# with `AddJsonProtocol(o => o.PayloadSerializerOptions.PropertyNamingPolicy = null)`, that option no longer has any effect on contracts. Choose `Naming = ProximityJsonNaming.Unchanged`, or regenerate the TypeScript and adapt the code that reads it;
 - converters added to `AddJsonProtocol` no longer apply to contracts: put `[JsonConverter]` on the type;
 - an argument is written as the type of its parameter: what a derived class adds is no longer sent, unless the base class declares it with `[JsonDerivedType]`, which contracts that generate TypeScript do not support;
-- a TypeScript contract is one object, `myNotificationContract`, instead of `myNotificationContractPath` and `myNotificationContractSignatures`. `ProximityEndPoint` replaces `ProximityBuilder`: `endPoint.connect(contract)`, then `client.attach` instead of `attachClient`, and `notifier.toUsers("a")` instead of `createNotifier` with `"Notify.Users"`;
+- a TypeScript contract is one object, `myNotificationContract`, instead of `myNotificationContractPath` and `myNotificationContractSignatures`. `ProximityEndPoint` replaces `ProximityBuilder`: `endPoint.connect(contract)`, then `client.attach` instead of `attachClient`, and `notifier.toUsers("a")` instead of `createNotifier` with `"Notify.Users"`. A path given to `withPath` goes to `endPoint.connect(contract, path)`;
 - generated TypeScript types are interfaces instead of classes, and use the names that are really sent;
 - `MapProximity` returns the endpoint instead of the route builder: chained `MapProximity` calls become separate calls;
 - overrides of `ProximityHub<T>.Interact` return `Task`;

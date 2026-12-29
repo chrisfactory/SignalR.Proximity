@@ -13,14 +13,27 @@ export function endless(maxDelay: number): IRetryPolicy {
     return { nextRetryDelayInMilliseconds: context => Math.min(maxDelay, 1000 * 2 ** context.previousRetryCount) * (0.5 + Math.random() / 2) };
 }
 
-/** Follows another policy, except when the server has answered that it will not accept this connection. */
-export function unlessRefused(policy: IRetryPolicy, onRefused: (error: Error) => void): IRetryPolicy {
+/** The server has answered that it does not accept this connection. SignalR only gives the status in the text of its error. */
+function isRefusal(error: Error | undefined): boolean {
+    return /status code[^']*'(401|403|404)'/i.test(error?.message ?? "");
+}
+
+/** For the first start: a refusal is final, as a wrong address or a missing right would be. */
+export function untilRefused(policy: IRetryPolicy): IRetryPolicy {
+    return { nextRetryDelayInMilliseconds: context => isRefusal(context.retryReason) ? null : policy.nextRetryDelayInMilliseconds(context) };
+}
+
+/** After a cut: the server did accept this connection, so a refusal may not last. It is told once per cut. */
+export function tellingRefusal(policy: IRetryPolicy, onRefused: (error: Error) => void): IRetryPolicy {
+    let told = false;
     return {
         nextRetryDelayInMilliseconds(context: RetryContext) {
-            // SignalR only gives the status in the text of its error.
-            if (!/status code[^']*'(401|403|404)'/i.test(context.retryReason?.message)) return policy.nextRetryDelayInMilliseconds(context);
-            onRefused(context.retryReason);
-            return null;
+            if (context.previousRetryCount === 0) told = false;
+            if (!told && isRefusal(context.retryReason)) {
+                told = true;
+                onRefused(context.retryReason);
+            }
+            return policy.nextRetryDelayInMilliseconds(context);
         }
     };
 }

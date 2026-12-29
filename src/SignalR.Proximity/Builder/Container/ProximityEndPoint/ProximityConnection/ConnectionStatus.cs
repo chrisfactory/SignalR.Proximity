@@ -16,6 +16,7 @@ namespace SignalR.Proximity
         private readonly List<Subscription> _onConnected = new List<Subscription>();
         private readonly List<Subscription> _onStateChanged = new List<Subscription>();
         private HubConnectionState _state = HubConnectionState.Disconnected;
+        private int _starts;
         private Task _calls = Task.CompletedTask;
 
         public ConnectionStatus(HubConnection connection, SendQueue queue, JoinedGroups groups)
@@ -50,36 +51,38 @@ namespace SignalR.Proximity
 
         public HubConnectionState State { get { lock (_lock) return _state; } }
 
-        public void Starting() => Change(HubConnectionState.Connecting);
+        /// <summary>A start begins. Several may overlap: each one ends with <see cref="Started"/>.</summary>
+        public void Starting()
+        {
+            lock (_lock)
+            {
+                _starts++;
+                if (_connection.State == HubConnectionState.Disconnected)
+                    Change(HubConnectionState.Connecting);
+            }
+        }
 
+        /// <summary>A start has ended, whatever its result: what counts is the connection as it is now.</summary>
         public void Started()
         {
             lock (_lock)
             {
-                // Two starts at once, or already cut.
-                if (_state != HubConnectionState.Connecting)
-                    return;
-                if (_connection.State != HubConnectionState.Connected)
+                _starts--;
+                if (_state == HubConnectionState.Connecting && _connection.State == HubConnectionState.Connected)
                 {
-                    Change(_connection.State);
-                    return;
+                    Change(HubConnectionState.Connected);
+                    Call(_onConnected, HubConnectionState.Connected);
                 }
-                Change(HubConnectionState.Connected);
-                Call(_onConnected, HubConnectionState.Connected);
+                else
+                    Stopped();
             }
-        }
-
-        public void NotStarted()
-        {
-            if (_connection.State == HubConnectionState.Disconnected)
-                Change(HubConnectionState.Disconnected);
         }
 
         public void Stopped()
         {
             lock (_lock)
-                // A new start may already be under way: it tells how it ends.
-                if (_state != HubConnectionState.Connecting && _connection.State == HubConnectionState.Disconnected)
+                // A start that is still under way tells how it ends.
+                if (_starts == 0 && _connection.State == HubConnectionState.Disconnected)
                     Change(HubConnectionState.Disconnected);
         }
 
@@ -125,7 +128,7 @@ namespace SignalR.Proximity
             }
             catch (Exception ex)
             {
-                _queue.Report(new InvalidOperationException("A subscriber of the connection failed.", ex));
+                _queue.Report($"A subscriber of the connection of {_queue.Contract} failed.", ex);
             }
         }
 

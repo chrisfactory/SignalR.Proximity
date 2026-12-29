@@ -1,6 +1,5 @@
-import type { HubConnection } from "@microsoft/signalr";
 import { keyFor, ProximityContract, Signature } from "./contract";
-import { interact, Scope } from "./interact";
+import type { HubLink, Scope } from "./link";
 
 /** Sends the methods of a contract to the participants it targets. */
 export interface ProximityNotifier<TContract> {
@@ -19,7 +18,10 @@ export interface ProximityNotifier<TContract> {
     toClients(...connectionIds: string[]): Sender<TContract>;
 }
 
-/** The methods of a contract, each returning a promise that ends once the server has processed the message. */
+/**
+ * The methods of a contract. Messages leave in the order of the calls, as they were at the time of the call.
+ * Each returns a promise that ends once the server has processed the message. An error goes to whoever awaits it, or to the logger when nobody does.
+ */
 export type Sender<TContract> = { readonly [Method in keyof TContract]: Sending<TContract[Method]> };
 
 // A mapped type only sees the last overload of a method: each one is named here, up to four.
@@ -33,9 +35,13 @@ type Sending<TMethod> =
     : TMethod extends (...a: infer A) => void ? (...a: A) => Promise<void>
     : never;
 
-export function createNotifier<TContract>(connection: HubConnection, contract: ProximityContract<TContract>): ProximityNotifier<TContract> {
+export function createNotifier<TContract>(link: HubLink, contract: ProximityContract<TContract>): ProximityNotifier<TContract> {
     const to = (scope: Scope) => Object.fromEntries(Object.entries<Signature>(contract.signatures).map(([name, signature]) =>
-        [name, async (...args: unknown[]) => interact(connection, scope, keyFor(name, signature, args.length), args)]
+        [name, (...args: unknown[]) => link.enqueue(prepare(() => {
+            const key = keyFor(name, signature, args.length);
+            const sent = JSON.parse(JSON.stringify(args)); // what is changed after the call does not leave
+            return () => link.interact(scope, key, sent);
+        }), `A notification of ${link.contract} could not be sent.`)]
     )) as Sender<TContract>;
     return {
         toAll: () => to({ Request: "Notify.All" }),
@@ -47,4 +53,13 @@ export function createNotifier<TContract>(connection: HubConnection, contract: P
         toOthersInGroup: group => to({ Request: "Notify.Others.In.Group", Argument: group }),
         toClients: (...connectionIds) => to({ Request: "Notify.Clients", Arguments: connectionIds }),
     };
+}
+
+/** Prepares an item now. Its error is the one of the item. */
+function prepare(item: () => () => Promise<void>): () => Promise<void> {
+    try {
+        return item();
+    } catch (error) {
+        return () => Promise.reject(error);
+    }
 }
