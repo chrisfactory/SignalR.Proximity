@@ -1,5 +1,5 @@
-import { keyFor, ProximityContract, Signature } from "./contract";
-import type { HubLink, Scope } from "./link";
+import { keyFor, ProximityContract, Signature } from "./contract.js";
+import type { HubLink, Scope } from "./link.js";
 
 /** Sends the methods of a contract to the participants it targets. */
 export interface ProximityNotifier<TContract> {

@@ -1,6 +1,6 @@
 import type { HubConnection } from "@microsoft/signalr";
-import type { SendQueue } from "./queue";
-import { Report } from "./log";
+import type { SendQueue } from "./queue.js";
+import { Report } from "./log.js";
 /** Whom a request is about. */
 export interface Scope {
     readonly Request: string;

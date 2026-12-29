@@ -1,1 +1,1 @@
-export { ProximityEndPoint } from "./endPoint";
+export { ProximityEndPoint } from "./endPoint.js";

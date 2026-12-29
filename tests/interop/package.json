@@ -6,7 +6,8 @@
     "build:client": "npm --prefix ../../src/SignalR.Proximity.TS ci && npm --prefix ../../src/SignalR.Proximity.TS run build",
     "typecheck": "tsc --noEmit",
     "bundle": "esbuild src/client.ts --bundle --platform=node --format=esm --outfile=out/client.mjs --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
-    "test": "npm run build:client && npm run typecheck && npm run bundle"
+    "package": "node package.mjs",
+    "test": "npm run build:client && npm run typecheck && npm run bundle && npm run package"
   },
   "dependencies": {
     "@microsoft/signalr": "^11.0.0",
