@@ -1,22 +1,22 @@
 # SignalR.Proximity
 
+[![CI status](https://github.com/chrisfactory/SignalR.Proximity/workflows/CI/badge.svg)](https://github.com/chrisfactory/SignalR.Proximity/actions/workflows/ci-build-analysis.yml?query=branch%3Amaster) [![Publish status](https://github.com/chrisfactory/SignalR.Proximity/workflows/publish-nuget/badge.svg)](https://github.com/chrisfactory/SignalR.Proximity/actions/workflows/release.yml)
+
+| Package | Version | Install it in |
+|:---|:---|:---|
+| [SignalR.Proximity](https://www.nuget.org/packages/SignalR.Proximity/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.svg)](https://www.nuget.org/packages/SignalR.Proximity/) | the .NET applications that send or receive |
+| [SignalR.Proximity.Hosting](https://www.nuget.org/packages/SignalR.Proximity.Hosting/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.Hosting.svg)](https://www.nuget.org/packages/SignalR.Proximity.Hosting/) | the ASP.NET Core application that hosts the hub |
+| [SignalR.Proximity.TS.ContractGenerator](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.TS.ContractGenerator.svg)](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/) | the project of the contracts, for TypeScript clients |
+| [@signalr-proximity/client](https://www.npmjs.com/package/@signalr-proximity/client) | [![npm version](https://img.shields.io/npm/v/@signalr-proximity/client)](https://www.npmjs.com/package/@signalr-proximity/client) | the TypeScript or JavaScript applications |
+
+Version 11 needs .NET 11, version 10 needs .NET 10.
+
 **SignalR without writing a hub.** A plain C# interface is the contract: senders call its methods, receivers implement it. No hub class, no method names in strings, and the same code whether the hub is on the network or in your own program.
 
 - **Typed**: the compiler checks what you send and what you receive.
 - **Targeted**: all, others, users, groups or one connection.
 - **.NET and TypeScript**: the TypeScript of a contract is generated at each build.
 - **Ordered**: what a connection sends arrives in the order of the calls, and errors are never silent.
-
-## Packages
-
-| Package | Install it in |
-|---|---|
-| [SignalR.Proximity](https://www.nuget.org/packages/SignalR.Proximity/) | the .NET applications that send or receive |
-| [SignalR.Proximity.Hosting](https://www.nuget.org/packages/SignalR.Proximity.Hosting/) | the ASP.NET Core application that hosts the hub |
-| [SignalR.Proximity.TS.ContractGenerator](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/) | the project of the contracts, for TypeScript clients |
-| [@signalr-proximity/client](https://www.npmjs.com/package/@signalr-proximity/client) (npm) | the TypeScript or JavaScript applications |
-
-Version 11 needs .NET 11, version 10 needs .NET 10.
 
 ## Quick start
 **1. The contract**, shared by everyone. Its methods return `void`.
@@ -242,29 +242,15 @@ dotnet test tests/SignalR.Proximity.Tests
 
 ## How to get it
 Use NuGet Package Manager to install the package or use any of the following commands in NuGet Package Manager Console.
-
-[![Nuget.org client](https://img.shields.io/nuget/v/SignalR.Proximity.svg)](https://www.nuget.org/packages/SignalR.Proximity/)
 ```
 PM> Install-Package SignalR.Proximity
-```
-[![Nuget.org web app](https://img.shields.io/nuget/v/SignalR.Proximity.Hosting.svg)](https://www.nuget.org/packages/SignalR.Proximity.Hosting/)
-```
 PM> Install-Package SignalR.Proximity.Hosting
-```
-[![Nuget.org TS Generator](https://img.shields.io/nuget/v/SignalR.Proximity.TS.ContractGenerator.svg)](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/)
-```
 PM> Install-Package SignalR.Proximity.TS.ContractGenerator
 ```
 For TypeScript/React clients:
-
-[![npm version](https://img.shields.io/npm/v/@signalr-proximity/client)](https://www.npmjs.com/package/@signalr-proximity/client)
 ```bash
 npm install @signalr-proximity/client
 ```
-## Status
-[![CI status](https://github.com/chrisfactory/SignalR.Proximity/workflows/CI/badge.svg)](https://github.com/chrisfactory/SignalR.Proximity/actions/workflows/ci-build-analysis.yml?query=branch%3Amaster)
-
-[![Publish status](https://github.com/chrisfactory/SignalR.Proximity/workflows/publish-nuget/badge.svg)](https://github.com/chrisfactory/SignalR.Proximity/actions/workflows/release.yml)
 
 ## License
 [MIT](https://github.com/chrisfactory/SignalR.Proximity/blob/master/LICENSE)
