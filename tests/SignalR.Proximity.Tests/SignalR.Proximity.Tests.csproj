@@ -27,6 +27,9 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="InteropDirectory" Value="$(MSBuildProjectDirectory)\..\interop" />
+    <AssemblyMetadata Include="GeneratorPackage" Value="$(MSBuildProjectDirectory)\..\..\src\SignalR.Proximity.TS.ContractGenerator" />
+    <AssemblyMetadata Include="GeneratorAssembly" Value="$(MSBuildProjectDirectory)\..\..\src\SignalR.Proximity.TS.ContractGenerator\bin\$(Configuration)\netstandard2.0\SignalR.Proximity.TS.ContractGenerator.dll" />
+    <AssemblyMetadata Include="TasksAssembly" Value="$(MSBuildProjectDirectory)\..\..\src\SignalR.Proximity.TS.ContractGenerator.Tasks\bin\$(Configuration)\netstandard2.0\SignalR.Proximity.TS.ContractGenerator.Tasks.dll" />
   </ItemGroup>
 
 </Project>

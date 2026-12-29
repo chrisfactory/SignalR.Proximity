@@ -17,35 +17,27 @@ internal sealed class GeneratorRun
     /// <param name="source">C# source; "[TypeScript]" stands for the attribute that asks for a file.</param>
     public static GeneratorRun Of(string source)
     {
-        var directory = Directory.CreateTempSubdirectory("proximity-");
-        try
-        {
-            source = "#nullable enable\nusing System; using System.Collections.Generic; using SignalR.Proximity;\n"
-                + source.Replace("[TypeScript]", "[ProximityTypeScriptCodeSync(\"out/contract.ts\")]");
-            var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-                .Where(p => Path.GetFileName(p).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(p) == "SignalR.Proximity.Core.dll")
-                .Select(p => MetadataReference.CreateFromFile(p));
-            var compilation = CSharpCompilation.Create("contract" + Guid.NewGuid().ToString("N"),
-                [CSharpSyntaxTree.ParseText(source, path: Path.Combine(directory.FullName, "Contract.cs"))], references,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            CSharpGeneratorDriver.Create(new TypeScriptContractGenerator())
-                .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        source = "#nullable enable\nusing System; using System.Collections.Generic; using SignalR.Proximity;\n"
+            + source.Replace("[TypeScript]", "[ProximityTypeScriptCodeSync(\"contract.ts\")]");
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Where(p => Path.GetFileName(p).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(p) == "SignalR.Proximity.Core.dll")
+            .Select(p => MetadataReference.CreateFromFile(p));
+        var compilation = CSharpCompilation.Create("contract" + Guid.NewGuid().ToString("N"),
+            [CSharpSyntaxTree.ParseText(source, path: "Contract.cs")], references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var driver = CSharpGeneratorDriver.Create(new TypeScriptContractGenerator())
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
 
-            Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-            using var image = new MemoryStream();
-            Assert.True(output.Emit(image).Success);
-            image.Position = 0;
-            var file = Path.Combine(directory.FullName, "out", "contract.ts");
-            return new GeneratorRun
-            {
-                TypeScript = File.Exists(file) ? File.ReadAllText(file).ReplaceLineEndings("\n") : "",
-                Assembly = AssemblyLoadContext.Default.LoadFromStream(image),
-                Problems = [.. diagnostics],
-            };
-        }
-        finally
+        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        using var image = new MemoryStream();
+        Assert.True(output.Emit(image).Success);
+        image.Position = 0;
+        var manifest = driver.GetRunResult().GeneratedTrees.Single(t => Path.GetFileName(t.FilePath) == TypeScriptContractGenerator.ManifestName).ToString();
+        return new GeneratorRun
         {
-            directory.Delete(recursive: true);
-        }
+            TypeScript = string.Concat(manifest.Split('\n').Where(l => l.StartsWith("//|", StringComparison.Ordinal)).Select(l => l[3..] + "\n")),
+            Assembly = AssemblyLoadContext.Default.LoadFromStream(image),
+            Problems = [.. diagnostics],
+        };
     }
 }

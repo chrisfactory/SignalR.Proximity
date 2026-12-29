@@ -14,6 +14,7 @@
     <Project Path="src/SignalR.Proximity.Core/SignalR.Proximity.Core.csproj" />
     <Project Path="src/SignalR.Proximity.Hosting/SignalR.Proximity.Hosting.csproj" />
     <Project Path="src/SignalR.Proximity.TS.ContractGenerator/SignalR.Proximity.TS.ContractGenerator.csproj" />
+    <Project Path="src/SignalR.Proximity.TS.ContractGenerator.Tasks/SignalR.Proximity.TS.ContractGenerator.Tasks.csproj" />
     <Project Path="src/SignalR.Proximity/SignalR.Proximity.csproj" />
   </Folder>
   <Folder Name="/tests/">
