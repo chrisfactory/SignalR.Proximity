@@ -39,13 +39,10 @@ namespace SignalR.Proximity.Hosting
         private static ConnectionHandler CreateHandler<THub>(IServiceProvider services) where THub : Hub
         {
             var application = services.GetRequiredService<IHubProtocolResolver>();
-            // The JSON of the application, as for remote clients: it must be able to write again what it has read.
-            var protocol = application.GetProtocol("json", null);
             // A backplane only sends the bytes of the protocols of the application: local connections then do without the sender.
-            if (protocol != null && services.GetRequiredService<HubLifetimeManager<THub>>() is DefaultHubLifetimeManager<THub>)
-                protocol = new LocalProtocol(protocol, isHub: true);
+            var withSender = services.GetRequiredService<HubLifetimeManager<THub>>() is DefaultHubLifetimeManager<THub>;
             // The lifetime manager is the one of remote connections, hence the same groups and the same clients.
-            return ActivatorUtilities.CreateInstance<HubConnectionHandler<THub>>(services, new LocalProtocol.Resolver(application, protocol));
+            return ActivatorUtilities.CreateInstance<HubConnectionHandler<THub>>(services, new LocalProtocol.Resolver(application, withSender));
         }
 
         /// <summary>

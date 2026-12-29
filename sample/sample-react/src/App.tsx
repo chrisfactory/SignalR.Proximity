@@ -52,10 +52,10 @@ function App() {
   }
 
   class ToastNotificationsHandler implements IToastNotificationsContract {
-    ShowInformation(request: ToasterRequest): void { addLog(`[INFO] ${request.Title}: ${request.Message}`, 'toast'); }
-    ShowSuccess(request: ToasterRequest): void { addLog(`[SUCCESS] ${request.Title}: ${request.Message}`, 'toast'); }
-    ShowWarning(request: ToasterRequest): void { addLog(`[WARNING] ${request.Title}: ${request.Message}`, 'toast'); }
-    ShowError(request: ToasterRequest): void { addLog(`[ERROR] ${request.Title}: ${request.Message}`, 'toast'); }
+    ShowInformation(request: ToasterRequest): void { addLog(`[INFO] ${request.title}: ${request.message}`, 'toast'); }
+    ShowSuccess(request: ToasterRequest): void { addLog(`[SUCCESS] ${request.title}: ${request.message}`, 'toast'); }
+    ShowWarning(request: ToasterRequest): void { addLog(`[WARNING] ${request.title}: ${request.message}`, 'toast'); }
+    ShowError(request: ToasterRequest): void { addLog(`[ERROR] ${request.title}: ${request.message}`, 'toast'); }
   }
 
   const baseUrl = "https://localhost:5011";
