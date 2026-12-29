@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
 using SignalR.Proximity.Hosting;
 using System;
 using System.Collections.Generic;
@@ -59,6 +60,7 @@ namespace SignalR.Proximity
 
         private static async Task ResolveInteractClientAsync(Hub hub, ScopeDefinitionBase scope, ProximityHubOptions options, bool isLocal)
         {
+            var connections = (hub as IProximityHub)?.Services?.GetService<ConnectionRegistry>();
             switch (scope.Request)
             {
                 case "Client.Join.Groups":
@@ -68,11 +70,17 @@ namespace SignalR.Proximity
                             if (!await options.GroupPolicy(new ProximityGroupRequest(group, hub.Context)))
                                 throw Refuse($"the group '{group}' is not allowed");
                     foreach (var group in Arguments(scope))
+                    {
                         await hub.Groups.AddToGroupAsync(hub.Context.ConnectionId, group);
+                        connections?.Joined(hub.Context.ConnectionId, group);
+                    }
                     break;
                 case "Client.Quit.Groups":
                     foreach (var group in Arguments(scope))
+                    {
                         await hub.Groups.RemoveFromGroupAsync(hub.Context.ConnectionId, group);
+                        connections?.Quitted(hub.Context.ConnectionId, group);
+                    }
                     break;
                 default:
                     throw UnknownScope(scope);

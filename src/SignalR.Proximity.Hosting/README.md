@@ -19,6 +19,15 @@ app.MapProximity<IChat>(p => p
    .RequireAuthorization();
 ```
 
+Two more contracts show the connections of the clients, and cut them after a sign-out for instance. Each has its own authorization:
+```csharp
+app.MapProximityMonitoring().RequireAuthorization("CanMonitor");
+app.MapProximityManagement().RequireAuthorization("CanDisconnect");
+```
+```csharp
+await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.Disconnect());
+```
+
 The program that hosts the hub can send and receive too, without going through the network:
 ```csharp
 using SignalR.Proximity;

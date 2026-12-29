@@ -60,6 +60,29 @@ await cnx.client.quitGroups("red");
 ```
 When the server refuses one group, none is joined and the call fails. After a cut, the client joins its groups again by itself: the server evaluates its policy again, and a refusal is logged. After `stop()`, or once the client has given up, `start()` starts anew: join the groups again.
 
+## Monitoring and managing the connections
+When the server maps these hubs and authorizes the user, `monitoringContract` and `managementContract` are contracts like the others:
+```typescript
+import { managementContract, monitoringContract } from "@signalr-proximity/client";
+
+const monitoring = endPoint.connect(monitoringContract);
+monitoring.client.attach({
+    List: () => { },
+    Listed: connections => show(connections),
+    Connected: connection => add(connection),
+    Disconnected: (connection, requested) => remove(connection),
+});
+monitoring.onConnected(() => monitoring.notifier.toAll().List());            // again after each cut
+await monitoring.start();
+
+const management = endPoint.connect(managementContract);
+await management.start();
+await management.notifier.toUsers("ada").Disconnect();                       // every contract
+await management.notifier.toUsers("ada").Disconnect([ordersContract.path]);  // only this one
+await management.notifier.toClients(connection.connectionId).Disconnect();   // only this client
+await management.notifier.toUsers("ada").DisconnectSession(session);         // only this device
+```
+
 ## Settings
 They belong to the end point, and apply to the connections opened afterwards:
 ```ts

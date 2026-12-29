@@ -23,6 +23,8 @@ namespace SignalR.Proximity.Hosting
 
         IServiceProvider? IProximityHub.Services { get; set; }
 
+        string IProximityHub.Contract => ContractName.Of<TContract>();
+
         // A transport may hide the endpoint: the rules are then those of the hub, never none.
         private ProximityHubOptions Options =>
             Context.GetHttpContext()?.GetEndpoint()?.Metadata.GetMetadata<ProximityHubOptions>()

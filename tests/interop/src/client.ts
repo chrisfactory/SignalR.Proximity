@@ -1,6 +1,6 @@
 // Driven by NodeClient.cs: commands arrive on stdin, events leave on stdout, one JSON object per line.
 import { createInterface } from "node:readline";
-import { ProximityEndPoint } from "@signalr-proximity/client";
+import { managementContract, monitoringContract, ProximityEndPoint } from "@signalr-proximity/client";
 import { testContract, type ITestContract, type Step } from "./generated/ITestContract";
 
 const emit = (event: string, data: object = {}) => console.log(JSON.stringify({ event, ...data }));
@@ -36,6 +36,14 @@ connection.onConnected(() => emit("unwanted"))();
 
 const notifier = connection.notifier.toAll();
 const step: Step = { fullName: "read", state: "InProgress", note: null, total: 3, day: "2026-12-29" };
+const monitoring = endPoint.connect(monitoringContract);
+monitoring.client.attach({
+    List: () => { },
+    Listed: connections => emit("listed", { connections }),
+    Connected: connection => emit("arrived", { connection }),
+    Disconnected: (connection, requested) => emit("left", { connection, requested }),
+});
+const management = endPoint.connect(managementContract);
 // Nobody awaits these.
 const forget = (text: string) => { notifier.Text(text); };
 const commands: Record<string, (...args: any[]) => unknown> = {
@@ -55,6 +63,17 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     forgetGroups: () => { connection.client.joinGroups("a"); },
     join: (...groups: string[]) => connection.client.joinGroups(...groups),
     quit: (...groups: string[]) => connection.client.quitGroups(...groups),
+    monitor: () => monitoring.start(),
+    list: (user: string) => monitoring.notifier.toUsers(user).List(),
+    disconnect: async (user: string, contracts?: string[]) => {
+        await management.start();
+        const target = management.notifier.toUsers(user);
+        await (contracts ? target.Disconnect(contracts) : target.Disconnect());
+    },
+    disconnectSession: async (session: string) => {
+        await management.start();
+        await management.notifier.toAll().DisconnectSession(session);
+    },
     start: () => connection.start(),
     connectionId: () => connection.connectionId,
     // An application that wants its connection back, whatever ended it.
@@ -87,5 +106,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         emit("done", { id, error: String(error) });
     }
 }
+await monitoring.stop();
+await management.stop();
 await connection.stop();
 process.exit(0);

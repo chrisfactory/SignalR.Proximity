@@ -150,6 +150,60 @@ app.MapProximity<IMyNotificationContract>(p => p
 ```
 When one group of a `JoinGroupsAsync` call is refused, none is joined and the call fails with a `HubException`.
 
+### Monitoring and managing the connections
+Two contracts are like the others, but about the connections themselves: their hubs do what they are asked instead of passing it on. Map the ones you need, each with its own authorization of ASP.NET Core:
+```csharp
+builder.Services.AddAuthorization(o =>
+{
+    o.AddPolicy("CanMonitor", p => p.RequireRole("support", "admin"));
+    o.AddPolicy("CanDisconnect", p => p.RequireRole("admin"));
+});
+...
+app.MapProximityMonitoring().RequireAuthorization("CanMonitor");
+app.MapProximityManagement().RequireAuthorization("CanDisconnect");
+```
+Any participant that they accept uses them, .NET or TypeScript. The target is made of users, of groups, of clients or of everyone, on all the contracts or on some of them.
+
+**To see who is connected**, `IProximityMonitoring`:
+```csharp
+class Screen : IProximityMonitoring       // only write the methods that interest you
+{
+    public void Listed(ProximityConnectionInfo[] connections) { /* the answer to List */ }
+    public void Connected(ProximityConnectionInfo connection) { }
+    public void Disconnected(ProximityConnectionInfo connection, bool requested) { }   // requested: through IProximityManagement
+}
+
+var monitoring = endPoint.Connect<IProximityMonitoring>();
+monitoring.Client.Attach(new Screen());
+monitoring.OnConnected(() => monitoring.Notifier.ToAll().NotifyAsync(m => m.List()));   // again after each cut
+await monitoring.StartAsync();
+```
+Each `ProximityConnectionInfo` gives the user, the contract, the groups, the transport, the identifier of the connection and when it was opened. A machine that vanishes is seen as disconnected after the timeout of SignalR, 30 seconds by default.
+
+**To disconnect**, `IProximityManagement`. A connection keeps the identity it had when it was opened, even after a sign-out:
+```csharp
+var management = endPoint.Connect<IProximityManagement>();
+await management.StartAsync();
+await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.Disconnect());                              // ends once it is done
+await management.Notifier.ToGroups("red").NotifyAndWaitAsync(m => m.Disconnect(ContractName.Of<IChat>()));
+```
+Several clients may have the same name. To cut only one of them, target its `ConnectionId`; to cut one device and not the others, give its session:
+```csharp
+await management.Notifier.ToClients(connection.ConnectionId).NotifyAndWaitAsync(m => m.Disconnect());
+await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.DisconnectSession(session));
+...
+// The hub reads the session in the authenticated identity, here a claim that the application writes at each sign-in.
+app.MapProximityManagement(p => p.UseSession(c => c.User?.FindFirst("session")?.Value)).RequireAuthorization("CanDisconnect");
+```
+- **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then: sign out first, or change the rights first. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance. When a sign-out answers with a new cookie, cut after the response (`Response.OnCompleted`), or the page comes back before it has received it.
+- **What is sent to a user who is disconnected is lost**, and it is not an error. The work being done for them goes on.
+
+For both:
+- **Without an authorization, only the program of the hub is accepted.** With one, whoever is accepted sees, or disconnects, anybody.
+- **The connections to these two hubs are neither shown nor cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are neither shown nor cut either.
+- **The list and the cuts only concern the server that is asked.** With several servers, ask each one.
+- A group is the one joined with `JoinGroupsAsync`.
+
 ## Where the hub is
 The code that uses a contract does not know where the hub is. Only the registration changes:
 ```csharp

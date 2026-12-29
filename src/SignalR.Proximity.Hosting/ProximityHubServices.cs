@@ -10,15 +10,45 @@ namespace SignalR.Proximity.Hosting
     internal interface IProximityHub
     {
         IServiceProvider? Services { get; set; }
+
+        string Contract { get; }
     }
 
     internal sealed class ProximityHubServices : IHubFilter
     {
+        private readonly ConnectionRegistry _registry;
+
+        public ProximityHubServices(ConnectionRegistry registry) => _registry = registry;
+
         public ValueTask<object?> InvokeMethodAsync(HubInvocationContext invocationContext, Func<HubInvocationContext, ValueTask<object?>> next)
         {
             if (invocationContext.Hub is IProximityHub hub)
                 hub.Services = invocationContext.ServiceProvider;
             return next(invocationContext);
+        }
+
+        // Here rather than in ProximityHub: a hub of the application may not call the base method.
+        public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
+        {
+            // Those who monitor and manage are neither shown nor cut.
+            if (context.Hub is IProximityHub hub and not IAboutConnectionsHub)
+                _registry.Opened(context.Context, hub.Contract);
+            try
+            {
+                await next(context);
+            }
+            catch
+            {
+                // SignalR closes the connection without calling OnDisconnectedAsync.
+                _registry.Closed(context.Context);
+                throw;
+            }
+        }
+
+        public Task OnDisconnectedAsync(HubLifetimeContext context, Exception? exception, Func<HubLifetimeContext, Exception?, Task> next)
+        {
+            _registry.Closed(context.Context);
+            return next(context, exception);
         }
     }
 }
