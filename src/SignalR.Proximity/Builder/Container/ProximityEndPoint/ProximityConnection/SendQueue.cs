@@ -18,7 +18,7 @@ namespace SignalR.Proximity
         // Apart from the notifications, which a slow callback must not hold up.
         private readonly Channel<Action> _errors = Channel.CreateBounded<Action>(new BoundedChannelOptions(Capacity) { SingleReader = true });
         private readonly string _contract;
-        private volatile Action<Exception> _onError;
+        private volatile Action<string?, Exception> _onError;
         private int _started;
         private long _done;
 
@@ -30,14 +30,24 @@ namespace SignalR.Proximity
             _contract = contract.FullName ?? contract.Name;
             _onError = logger != null
                 ? LogTo(logger)
-                : error => Trace.TraceError($"A notification of {_contract} could not be sent: {error}");
+                : (problem, error) => Trace.TraceError($"{problem ?? $"A notification of {_contract} could not be sent."} {error}");
         }
+
+        /// <summary>The contract, as named in the logs.</summary>
+        public string Contract => _contract;
 
         public void SetLogger(ILogger logger) => _onError = LogTo(logger);
 
-        public void SetLogger(Action<Exception> onError) => _onError = onError;
+        public void SetLogger(Action<Exception> onError) =>
+            _onError = (problem, error) => onError(problem == null ? error : new InvalidOperationException(problem, error));
 
-        private Action<Exception> LogTo(ILogger logger) => error => logger.LogError(error, "A notification of {Contract} could not be sent.", _contract);
+        private Action<string?, Exception> LogTo(ILogger logger) => (problem, error) =>
+        {
+            if (problem == null)
+                logger.LogError(error, "A notification of {Contract} could not be sent.", _contract);
+            else
+                logger.LogError(error, "{Problem}", problem);
+        };
 
         /// <summary>Adds an item and returns at once. Its error goes to the logger.</summary>
         public void Post(Func<Task> send)
@@ -97,12 +107,15 @@ namespace SignalR.Proximity
             await reported.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        /// <summary>Gives an error to the logger, in the background and one at a time.</summary>
-        public void Report(Exception error)
+        /// <summary>Gives the error of a notification to the logger, in the background and one at a time.</summary>
+        public void Report(Exception error) => Report(null, error);
+
+        /// <summary>Gives another problem of the connection to the logger, in the background and one at a time.</summary>
+        public void Report(string? problem, Exception error)
         {
             Start();
-            if (!_errors.Writer.TryWrite(() => _onError(error)))
-                Trace.TraceError($"The logger of the notifications of {_contract} is too slow to receive this error: {error}");
+            if (!_errors.Writer.TryWrite(() => _onError(problem, error)))
+                Trace.TraceError($"The logger of the notifications of {_contract} is too slow to receive this error: {problem} {error}");
         }
 
         /// <summary>The queue sends for its callers: what they send belongs to their trace.</summary>

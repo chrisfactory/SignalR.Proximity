@@ -1,5 +1,6 @@
 import { HubConnectionBuilder } from "@microsoft/signalr";
 import { ProximityConnection } from "./connection";
+import { reportTo } from "./log";
 import { defaultDelays, endless, listOf, unlessRefused } from "./retry";
 /** A server that hosts the hubs of contracts. Its settings apply to the connections opened afterwards. */
 export class ProximityEndPoint {
@@ -33,6 +34,14 @@ export class ProximityEndPoint {
         this._retryPolicy = "nextRetryDelayInMilliseconds" in retry ? retry : listOf(retry);
         return this;
     }
+    /**
+     * Chooses where the errors go when nobody awaits them. By default: the console.
+     * @param logger A function that receives them, or a logger of SignalR, which then also receives what SignalR writes.
+     */
+    withLogger(logger) {
+        this._logger = logger;
+        return this;
+    }
     /** Changes the HTTP options of SignalR, such as accessTokenFactory. */
     configureConnection(configure) {
         configure(this._options);
@@ -50,7 +59,13 @@ export class ProximityEndPoint {
             // WebSockets have no header in a browser.
             url += `?username=${encodeURIComponent(this._userName)}`;
         }
-        const policy = unlessRefused(this._retryPolicy, error => console.error(`The server refuses the connection of ${contract.path}.`, error));
-        return new ProximityConnection(new HubConnectionBuilder().withUrl(url, options).withAutomaticReconnect(policy).build(), contract, policy);
+        const report = reportTo(this._logger);
+        const afterCut = unlessRefused(this._retryPolicy, error => report(`The server refuses the connection of ${contract.path}.`, error));
+        // The first start gives this error itself.
+        const firstStart = unlessRefused(this._retryPolicy, () => { });
+        const builder = new HubConnectionBuilder().withUrl(url, options).withAutomaticReconnect(afterCut);
+        if (typeof this._logger === "object")
+            builder.configureLogging(this._logger);
+        return new ProximityConnection(builder.build(), contract, firstStart, report);
     }
 }

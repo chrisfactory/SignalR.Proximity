@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import { ProximityEndPoint } from '@signalr-proximity/client'
-import type { ProximityConnection, ProximityNotifier, Sender } from '@signalr-proximity/client'
+import type { ConnectionState, ProximityConnection, ProximityNotifier, Sender } from '@signalr-proximity/client'
 import { schoolContract } from './contracts.ISchoolContract'
 import type { ISchoolContract } from './contracts.ISchoolContract'
 import { toastNotificationsContract } from './contracts.IToastNotificationsContract'
@@ -24,8 +24,9 @@ interface LogEntry {
 }
 
 function App() {
+  const [schoolState, setSchoolState] = useState<ConnectionState>("Disconnected");
+  const [toastState, setToastState] = useState<ConnectionState>("Disconnected");
   const [schoolConnection, setSchoolConnection] = useState<ProximityConnection<ISchoolContract> | null>(null);
-  const [toastConnection, setToastConnection] = useState<ProximityConnection<IToastNotificationsContract> | null>(null);
 
   // UI State
   const [message, setMessage] = useState("Hello from React");
@@ -61,40 +62,26 @@ function App() {
   const baseUrl = "https://localhost:5011";
 
   useEffect(() => {
-    let mounted = true;
-
-    const endPoint = new ProximityEndPoint(baseUrl).withUserName(CURRENT_USER);
+    const endPoint = new ProximityEndPoint(baseUrl)
+      .withUserName(CURRENT_USER)
+      .keepConnected()
+      .withLogger(error => addLog(error.message, 'info'));
     const schoolCnx = endPoint.connect(schoolContract);
     const toastCnx = endPoint.connect(toastNotificationsContract);
 
-    const connect = async () => {
-      try {
-        // Attach handlers
-        schoolCnx.client.attach(new SchoolHandler());
-        toastCnx.client.attach(new ToastNotificationsHandler());
+    schoolCnx.client.attach(new SchoolHandler());
+    toastCnx.client.attach(new ToastNotificationsHandler());
+    const ends = [schoolCnx.onStateChanged(setSchoolState), toastCnx.onStateChanged(setToastState)];
+    schoolCnx.onConnected(() => setSchoolConnection(schoolCnx));
 
-        await schoolCnx.start();
-        if (mounted) {
-          setSchoolConnection(schoolCnx);
-          addLog("Connected to School Hub", 'info');
-        }
-
-        await toastCnx.start();
-        if (mounted) {
-          setToastConnection(toastCnx);
-          addLog("Connected to Toast Hub", 'info');
-        }
-
-      } catch (e) {
-        console.error("Connection failed", e);
-        addLog(`Connection failed: ${e}`, 'info');
-      }
-    };
-
-    connect();
+    // Leaving the page before the end of a start is not a failure.
+    let left = false;
+    for (const cnx of [schoolCnx, toastCnx])
+      cnx.start().catch(error => { if (!left) addLog(`Connection failed: ${error}`, 'info'); });
 
     return () => {
-      mounted = false;
+      left = true;
+      ends.forEach(end => end());
       schoolCnx.stop();
       toastCnx.stop();
     };
@@ -125,6 +112,16 @@ function App() {
     send(n => n.toGroups(...selectedGroups), `Groups [${selectedGroups.join(', ')}]`);
   };
 
+  const changeGroups = async (join: boolean) => {
+    if (!schoolConnection) return;
+    try {
+      await (join ? schoolConnection.client.joinGroups(...selectedGroups) : schoolConnection.client.quitGroups(...selectedGroups));
+      addLog(`${join ? "Joined" : "Quitted"} [${selectedGroups.join(', ')}]`, 'info');
+    } catch (e) {
+      addLog(`Groups failed: ${e}`, 'info');
+    }
+  };
+
   // --- Toggles ---
   const toggleUser = (user: string) => {
     setSelectedUsers(prev => prev.includes(user) ? prev.filter(u => u !== user) : [...prev, user]);
@@ -149,8 +146,8 @@ function App() {
         </div>
 
         <div className="card" style={{ display: 'flex', gap: '10px' }}>
-          <button onClick={sendToAll} disabled={!schoolConnection}>Send To All</button>
-          <button onClick={sendToOthers} disabled={!schoolConnection}>Send To Others</button>
+          <button onClick={sendToAll} disabled={schoolState !== "Connected"}>Send To All</button>
+          <button onClick={sendToOthers} disabled={schoolState !== "Connected"}>Send To Others</button>
         </div>
 
         <div className="card">
@@ -166,7 +163,7 @@ function App() {
               </label>
             ))}
           </div>
-          <button onClick={sendToUsers} disabled={!schoolConnection || selectedUsers.length === 0} style={{ marginTop: '10px' }}>
+          <button onClick={sendToUsers} disabled={schoolState !== "Connected" || selectedUsers.length === 0} style={{ marginTop: '10px' }}>
             Send to Selected Users
           </button>
         </div>
@@ -184,14 +181,16 @@ function App() {
               </label>
             ))}
           </div>
-          <button onClick={sendToGroups} disabled={!schoolConnection || selectedGroups.length === 0} style={{ marginTop: '10px' }}>
+          <button onClick={sendToGroups} disabled={schoolState !== "Connected" || selectedGroups.length === 0} style={{ marginTop: '10px' }}>
             Send to Selected Groups
           </button>
+          <button onClick={() => changeGroups(true)} disabled={schoolState !== "Connected" || selectedGroups.length === 0}>Join</button>
+          <button onClick={() => changeGroups(false)} disabled={schoolState !== "Connected" || selectedGroups.length === 0}>Quit</button>
         </div>
 
         <div className="card">
-          <p>Status School: {schoolConnection ? "✅ Connected" : "❌ Disconnected"}</p>
-          <p>Status Toast: {toastConnection ? "✅ Connected" : "❌ Disconnected"}</p>
+          <p>Status School: {schoolState === "Connected" ? "✅" : "❌"} {schoolState}</p>
+          <p>Status Toast: {toastState === "Connected" ? "✅" : "❌"} {toastState}</p>
         </div>
       </div>
 

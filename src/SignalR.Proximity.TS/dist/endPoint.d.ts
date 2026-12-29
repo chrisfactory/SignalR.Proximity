@@ -1,11 +1,13 @@
 import { IHttpConnectionOptions, IRetryPolicy } from "@microsoft/signalr";
 import { ProximityConnection } from "./connection";
 import { ProximityContract } from "./contract";
+import { ProximityLogger } from "./log";
 /** A server that hosts the hubs of contracts. Its settings apply to the connections opened afterwards. */
 export declare class ProximityEndPoint {
     private readonly _url;
     private readonly _options;
     private _userName?;
+    private _logger?;
     private _retryPolicy;
     /**
      * @param url The address of the server, without the path of a contract.
@@ -24,6 +26,11 @@ export declare class ProximityEndPoint {
      * @param retry The delays before each attempt, in milliseconds, or a policy of SignalR.
      */
     withAutomaticReconnect(retry?: readonly number[] | IRetryPolicy): this;
+    /**
+     * Chooses where the errors go when nobody awaits them. By default: the console.
+     * @param logger A function that receives them, or a logger of SignalR, which then also receives what SignalR writes.
+     */
+    withLogger(logger: ProximityLogger): this;
     /** Changes the HTTP options of SignalR, such as accessTokenFactory. */
     configureConnection(configure: (options: IHttpConnectionOptions) => void): this;
     /**

@@ -2,9 +2,15 @@ import { HubConnection, HubConnectionState, IRetryPolicy } from "@microsoft/sign
 import { ProximityClient } from "./client";
 import { ProximityContract } from "./contract";
 import { JoinedGroups } from "./groups";
+import { HubLink } from "./link";
+import { Report, Reported } from "./log";
 import { createNotifier, ProximityNotifier } from "./notifier";
+import { SendQueue } from "./queue";
 import { wait } from "./retry";
 import { ConnectionState, ConnectionStatus } from "./status";
+
+/** How long stop() waits when nothing leaves any more, in milliseconds. */
+const flushPatience = 5000;
 
 /** A connection bound to a contract. */
 export class ProximityConnection<TContract extends object> {
@@ -12,8 +18,9 @@ export class ProximityConnection<TContract extends object> {
     readonly notifier: ProximityNotifier<TContract>;
     /** Receives messages. */
     readonly client: ProximityClient<TContract>;
-    private readonly _status = new ConnectionStatus(error => console.error("A subscriber of the connection failed.", error));
+    private readonly _status = new ConnectionStatus(error => this._link.report(`A subscriber of the connection of ${this._link.contract} failed.`, error));
     private readonly _groups: JoinedGroups;
+    private readonly _link: HubLink;
     private _starting?: { result: Promise<void>; cancellation: AbortController };
 
     /** Obtained from ProximityEndPoint.connect. */
@@ -21,10 +28,12 @@ export class ProximityConnection<TContract extends object> {
         /** The connection of SignalR, for what this library does not cover. */
         readonly hubConnection: HubConnection,
         contract: ProximityContract<TContract>,
-        private readonly _retryPolicy: IRetryPolicy
+        private readonly _retryPolicy: IRetryPolicy,
+        report: Report
     ) {
-        this._groups = new JoinedGroups(hubConnection, error => console.error(error));
-        this.notifier = createNotifier(hubConnection, contract);
+        this._link = new HubLink(hubConnection, contract.path, new SendQueue(), report);
+        this._groups = new JoinedGroups(this._link);
+        this.notifier = createNotifier(this._link, contract);
         this.client = new ProximityClient(hubConnection, contract, this._groups);
         hubConnection.onreconnecting(() => this._status.change("Reconnecting"));
         hubConnection.onreconnected(async () => {
@@ -64,6 +73,7 @@ export class ProximityConnection<TContract extends object> {
 
     /**
      * Connects, and tries again as the end point is told to. Fails once it gives up, or when stop() ends the attempts.
+     * The error goes to whoever awaits the result, or to the logger when nobody does.
      */
     start(): Promise<void> {
         if (this._starting) return this._starting.result;
@@ -72,14 +82,16 @@ export class ProximityConnection<TContract extends object> {
         if (this.hubConnection.state !== HubConnectionState.Disconnected) return this.hubConnection.start();
 
         const cancellation = new AbortController();
-        const result = this._startWithRetry(cancellation.signal).finally(() => this._starting = undefined);
+        const starting = this._startWithRetry(cancellation.signal).finally(() => this._starting = undefined);
+        const result = Reported.of(starting, `The connection of ${this._link.contract} could not start.`, this._link.report);
         this._starting = { result, cancellation };
         return result;
     }
 
-    /** Disconnects, or ends the attempts to connect. */
+    /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */
     async stop(): Promise<void> {
         this._starting?.cancellation.abort(new Error("The connection was stopped while it was starting."));
+        await this._link.queue.flush(flushPatience);
         await this.hubConnection.stop();
     }
 

@@ -125,7 +125,7 @@ namespace SignalR.Proximity
             }
             catch (Exception ex)
             {
-                _queue.Report(new InvalidOperationException("A subscriber of the connection failed.", ex));
+                _queue.Report($"A subscriber of the connection of {_queue.Contract} failed.", ex);
             }
         }
 
