@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [master,vNext]
+    branches: [master]
   # Whatever the target: a pull request may be stacked on another one.
   pull_request:
   # Called by release.yml: nothing is published unless these tests pass.

@@ -2,10 +2,9 @@ name: "CI"
 
 on:
   push:
-    branches: [master,vNext]
+    branches: [master]
   pull_request:
-    # The branches below must be a subset of the branches above
-    branches: [master,vNext]
+    branches: [master]
   schedule:
     - cron: '45 9 * * 6'
 
