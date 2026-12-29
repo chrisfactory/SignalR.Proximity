@@ -16,9 +16,14 @@
     <Project Path="src/SignalR.Proximity.TS.ContractGenerator/SignalR.Proximity.TS.ContractGenerator.csproj" />
     <Project Path="src/SignalR.Proximity/SignalR.Proximity.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SignalR.Proximity.Tests.Contracts/SignalR.Proximity.Tests.Contracts.csproj" />
+    <Project Path="tests/SignalR.Proximity.Tests/SignalR.Proximity.Tests.csproj" />
+  </Folder>
   <Folder Name="/Éléments de solution/">
     <File Path=".github/codeql-config.yml" />
     <File Path=".github/workflows/ci-build-analysis.yml" />
     <File Path=".github/workflows/release.yml" />
+    <File Path=".github/workflows/tests.yml" />
   </Folder>
 </Solution>

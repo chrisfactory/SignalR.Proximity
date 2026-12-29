@@ -1,0 +1,39 @@
+using Microsoft.AspNetCore.Builder;
+using Proximity.Tests.Contracts;
+
+namespace SignalR.Proximity.Tests;
+
+/// <summary>.NET server, .NET client and TypeScript client on the same generated contract.</summary>
+public class InteropTests
+{
+    [Fact]
+    public async Task Text_goes_from_dotnet_to_typescript()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var node = await NodeClient.StartAsync(server.Url);
+        var dotnet = await server.ConnectAsync<ITestContract>();
+
+        await dotnet.Notifier.ToAll().NotifyAsync(t => t.TwoTexts("é", "b"));
+
+        await Eventually.TrueAsync(() => node.Received.Length > 0);
+        var message = Assert.Single(node.Received);
+        Assert.Equal("TwoTexts", message.GetProperty("method").GetString());
+        Assert.Equal(["é", "b"], message.GetProperty("args").EnumerateArray().Select(a => a.GetString()));
+    }
+
+    [Fact]
+    public async Task Text_goes_from_typescript_to_dotnet()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var node = await NodeClient.StartAsync(server.Url);
+        var dotnet = await server.ConnectAsync<ITestContract>();
+        var receiver = new TextReceiver();
+        dotnet.Client.Attach(receiver);
+
+        var result = await node.RunAsync("send", "Text", "hello");
+
+        Assert.False(result.TryGetProperty("error", out var error), error.ToString());
+        await Eventually.TrueAsync(() => receiver.Received.Length > 0);
+        Assert.Equal(["hello"], receiver.Received);
+    }
+}

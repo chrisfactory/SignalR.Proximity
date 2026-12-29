@@ -1,0 +1,20 @@
+{
+  "name": "proximity-interop-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:client": "npm --prefix ../../src/SignalR.Proximity.TS ci && npm --prefix ../../src/SignalR.Proximity.TS run build",
+    "typecheck": "tsc --noEmit",
+    "bundle": "esbuild src/client.ts --bundle --platform=node --format=esm --outfile=out/client.mjs --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
+    "test": "npm run build:client && npm run typecheck && npm run bundle"
+  },
+  "dependencies": {
+    "@microsoft/signalr": "^10.0.0",
+    "@signalr-proximity/client": "file:../../src/SignalR.Proximity.TS"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "~5.9.3"
+  }
+}
