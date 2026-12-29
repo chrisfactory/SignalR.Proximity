@@ -61,13 +61,11 @@ namespace SignalR.Proximity
         {
             var pattern = _urlProvider.GetPattern();
             builder.WithAutomaticReconnect(_retryPolicy);
-            if (_transport != null)
-                _transport.Configure<TContract>(builder, pattern, _configureHttpConnection);
-            else
+            if (_transport == null)
                 builder.WithUrl(GetHubUrl(_config.UrlBase, pattern), _configureHttpConnection);
+            _customConfigHub?.Invoke(builder);
+            _transport?.Configure<TContract>(builder, pattern, _configureHttpConnection); // last: it has the final say
 
-            if (_customConfigHub != null)
-                _customConfigHub(builder);
             return builder;
         }
 

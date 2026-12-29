@@ -1,8 +1,12 @@
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Http.Connections.Client;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,6 +35,10 @@ namespace SignalR.Proximity.Hosting
             var retryPolicy = (IRetryPolicy?)builder.Services.LastOrDefault(s => s.ServiceType == typeof(IRetryPolicy))?.ImplementationInstance;
             if (retryPolicy != null && _application.GetService<IHostApplicationLifetime>() is { } lifetime)
                 builder.Services.AddSingleton<IRetryPolicy>(new UntilStopping(retryPolicy, lifetime.ApplicationStopping));
+            builder.Services.AddSingleton<IHubProtocol>(p => new LocalProtocol(new JsonHubProtocol(p.GetRequiredService<IOptions<JsonHubProtocolOptions>>()), isHub: false));
+            // The errors of the subscribers go to the logs of the application.
+            if (_application.GetService<ILoggerFactory>() is { } logs)
+                builder.Services.AddSingleton(logs);
             builder.Services.AddSingleton<EndPoint>(new LocalEndPoint(pattern));
             builder.Services.AddSingleton<IConnectionFactory>(new Factory(_application, typeof(TContract), pattern, http.Headers));
         }

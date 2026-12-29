@@ -37,6 +37,7 @@ namespace SignalR.Proximity
             data ??= Array.Empty<object?>();
             if (data.Length != method.GetParameters().Length)
                 throw Refuse($"'{request.Argument}' does not take {data.Length} argument(s)");
+            LocalProtocol.SendAs(hub.Context);
             await proxy.SendCoreAsync(request.Argument, data);
         }
 

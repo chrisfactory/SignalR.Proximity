@@ -83,6 +83,17 @@ A local connection is a participant like the others: it has a `ConnectionId`, `T
 - starting it on a contract that no hub serves throws at once;
 - among the HTTP options, only the headers are used.
 
+In a contract method, the program can know who sent the message, without trusting any argument:
+```csharp
+public void MyNotification(string message)
+{
+    var from = ProximitySender.Current;   // from?.UserIdentifier, from?.ConnectionId
+}
+```
+It is only known by local connections: elsewhere, and when SignalR uses a backplane such as Redis, `Current` is null. An exception thrown by a subscriber is written to the logs and does not reach the sender nor the other receivers.
+
+With several servers and no backplane, a program only receives what goes through its own hub, as any client connected to it.
+
 Sending is not an acknowledgement of receipt: an empty group, or a client that has left, is not an error.
 
 Go to [samples](https://github.com/chrisfactory/SignalR.Proximity/tree/master/sample) for more details..
