@@ -1,2 +1,1 @@
-export { ProximityBuilder } from "./builder";
-export { ProximityConnection } from "./client";
+export { ProximityEndPoint } from "./endPoint";

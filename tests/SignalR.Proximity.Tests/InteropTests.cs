@@ -65,6 +65,17 @@ public class InteropTests
     }
 
     [Fact]
+    public async Task An_object_without_a_method_of_the_contract_is_refused()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var node = await NodeClient.StartAsync(server.Url);
+
+        var result = await node.RunAsync("attachIncomplete");
+
+        Assert.Contains("no method 'Text'", result.GetProperty("error").GetString());
+    }
+
+    [Fact]
     public async Task A_send_without_matching_overload_is_an_error()
     {
         await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());

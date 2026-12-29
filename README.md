@@ -208,6 +208,17 @@ Install `SignalR.Proximity.TS.ContractGenerator` in the project of the contracts
 [ProximityTypeScriptCodeSync("../my-app/src/IMyNotificationContract.ts")]
 public interface IMyNotificationContract { ... }
 ```
+The file holds the interface, the types it uses and one object, which opens the contract from a page the way .NET does:
+```ts
+import { ProximityEndPoint } from "@signalr-proximity/client";
+import { myNotificationContract } from "./IMyNotificationContract";
+
+const endPoint = new ProximityEndPoint("https://hub.example");
+const cnx = endPoint.connect(myNotificationContract);
+cnx.client.attach({ MyNotification: message => console.log(message) });
+await cnx.start();
+await cnx.notifier.toGroups("red", "blue").MyNotification("hello");
+```
 Each build writes the files that are missing or outdated, and fails when it cannot. The editor alone writes nothing.
 
 To check in a CI that the committed files are up to date, without writing them:
@@ -222,6 +233,7 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - when names were kept as in C# with `AddJsonProtocol(o => o.PayloadSerializerOptions.PropertyNamingPolicy = null)`, that option no longer has any effect on contracts. Choose `Naming = ProximityJsonNaming.Unchanged`, or regenerate the TypeScript and adapt the code that reads it;
 - converters added to `AddJsonProtocol` no longer apply to contracts: put `[JsonConverter]` on the type;
 - an argument is written as the type of its parameter: what a derived class adds is no longer sent, unless the base class declares it with `[JsonDerivedType]`, which contracts that generate TypeScript do not support;
+- a TypeScript contract is one object, `myNotificationContract`, instead of `myNotificationContractPath` and `myNotificationContractSignatures`. `ProximityEndPoint` replaces `ProximityBuilder`: `endPoint.connect(contract)`, then `client.attach` instead of `attachClient`, and `notifier.toUsers("a")` instead of `createNotifier` with `"Notify.Users"`;
 - generated TypeScript types are interfaces instead of classes, and use the names that are really sent;
 - `MapProximity` returns the endpoint instead of the route builder: chained `MapProximity` calls become separate calls;
 - overrides of `ProximityHub<T>.Interact` return `Task`;
