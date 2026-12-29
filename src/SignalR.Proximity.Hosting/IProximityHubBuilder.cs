@@ -1,4 +1,6 @@
-﻿namespace SignalR.Proximity.Hosting
+﻿using Microsoft.AspNetCore.Builder;
+
+namespace SignalR.Proximity.Hosting
 {
     /// <summary>
     /// Represents a Proximity hub builder.
@@ -16,8 +18,9 @@
         where TProximityHub : ProximityHub<TContract>
     {
         /// <summary>
-        /// Builds the hub.
+        /// Maps the hub.
         /// </summary>
-        void Build();
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        HubEndpointConventionBuilder Build();
     }
 }

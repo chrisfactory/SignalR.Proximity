@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using SignalR.Proximity.Core;
 using System;
 
@@ -22,15 +23,15 @@ namespace SignalR.Proximity.Hosting
 
         public IServiceCollection Services { get; }
 
-        public void Build()
+        public HubEndpointConventionBuilder Build()
         {
-         
             var provider = this.Services.BuildServiceProvider();
             var httpOptions = provider.GetRequiredService<Action<HttpConnectionDispatcherOptions>>();
             var endPointBuilder = provider.GetRequiredService<IEndpointRouteBuilder>();
             var patternProvider = provider.GetRequiredService<IPatternProvider>();
             var pattern = patternProvider.GetPattern();
-            endPointBuilder.MapHub<TProximityHub>(pattern, httpOptions);
+            var options = provider.GetRequiredService<IOptions<ProximityHubOptions>>().Value;
+            return endPointBuilder.MapHub<TProximityHub>(pattern, httpOptions).WithMetadata(options);
         }
     }
 }

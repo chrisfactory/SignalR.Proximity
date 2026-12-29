@@ -17,8 +17,8 @@ namespace Microsoft.AspNetCore.Builder
         /// </summary>
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
-        /// <returns>The route builder.</returns>
-        public static IEndpointRouteBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder)
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        public static HubEndpointConventionBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder)
         {
             return builder.InnerMapProximity<ProximityHub<TContract>, TContract>(null, null);
         }
@@ -28,8 +28,8 @@ namespace Microsoft.AspNetCore.Builder
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
         /// <param name="config">The configuration.</param>
-        /// <returns>The route builder.</returns>
-        public static IEndpointRouteBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder, IConfiguration config)
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        public static HubEndpointConventionBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder, IConfiguration config)
         {
             return builder.InnerMapProximity<ProximityHub<TContract>, TContract>(config, null);
         }
@@ -39,8 +39,8 @@ namespace Microsoft.AspNetCore.Builder
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
         /// <param name="configureOptions">The configuration action.</param>
-        /// <returns>The route builder.</returns>
-        public static IEndpointRouteBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder, Action<IProximityHubBuilder>? configureOptions)
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        public static HubEndpointConventionBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder, Action<IProximityHubBuilder>? configureOptions)
         {
             return builder.InnerMapProximity<ProximityHub<TContract>, TContract>(null, configureOptions);
         }
@@ -51,8 +51,8 @@ namespace Microsoft.AspNetCore.Builder
         /// <param name="builder">The route builder.</param>
         /// <param name="config">The configuration.</param>
         /// <param name="configureOptions">The configuration action.</param>
-        /// <returns>The route builder.</returns>
-        public static IEndpointRouteBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder, IConfiguration config, Action<IProximityHubBuilder> configureOptions)
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        public static HubEndpointConventionBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder, IConfiguration config, Action<IProximityHubBuilder> configureOptions)
         {
             return builder.InnerMapProximity<ProximityHub<TContract>, TContract>(config, configureOptions);
         }
@@ -64,8 +64,8 @@ namespace Microsoft.AspNetCore.Builder
         /// <typeparam name="TProximityHub">The hub type.</typeparam>
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
-        /// <returns>The route builder.</returns>
-        public static IEndpointRouteBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder)
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        public static HubEndpointConventionBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder)
          where TProximityHub : ProximityHub<TContract>
         {
             return builder.InnerMapProximity<TProximityHub, TContract>(null, null);
@@ -77,8 +77,8 @@ namespace Microsoft.AspNetCore.Builder
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
         /// <param name="config">The configuration.</param>
-        /// <returns>The route builder.</returns>
-        public static IEndpointRouteBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration config)
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        public static HubEndpointConventionBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration config)
           where TProximityHub : ProximityHub<TContract>
         {
             return builder.InnerMapProximity<TProximityHub, TContract>(config, null);
@@ -90,8 +90,8 @@ namespace Microsoft.AspNetCore.Builder
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
         /// <param name="configureOptions">The configuration action.</param>
-        /// <returns>The route builder.</returns>
-        public static IEndpointRouteBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, Action<IProximityHubBuilder> configureOptions)
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        public static HubEndpointConventionBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, Action<IProximityHubBuilder> configureOptions)
             where TProximityHub : ProximityHub<TContract>
         {
             return builder.InnerMapProximity<TProximityHub, TContract>(null, configureOptions);
@@ -104,13 +104,13 @@ namespace Microsoft.AspNetCore.Builder
         /// <param name="builder">The route builder.</param>
         /// <param name="config">The configuration.</param>
         /// <param name="configureOptions">The configuration action.</param>
-        /// <returns>The route builder.</returns>
-        public static IEndpointRouteBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration config, Action<IProximityHubBuilder> configureOptions)
+        /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
+        public static HubEndpointConventionBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration config, Action<IProximityHubBuilder> configureOptions)
              where TProximityHub : ProximityHub<TContract>
         {
             return builder.InnerMapProximity<TProximityHub, TContract>(config, configureOptions);
         }
-        private static IEndpointRouteBuilder InnerMapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration? config, Action<IProximityHubBuilder>? configureOptions)
+        private static HubEndpointConventionBuilder InnerMapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration? config, Action<IProximityHubBuilder>? configureOptions)
         where TProximityHub : ProximityHub<TContract>
         {
             var proximityBuilder = builder.ServiceProvider.GetRequiredService<IProximityHubBuilder<TProximityHub, TContract>>();
@@ -121,9 +121,7 @@ namespace Microsoft.AspNetCore.Builder
                 proximityBuilder.Services.Configure<ProximityConfigurationCore>(options => { });
 
             configureOptions?.Invoke(proximityBuilder);
-            proximityBuilder.Build();
-
-            return builder;
+            return proximityBuilder.Build();
         }
     }
 }

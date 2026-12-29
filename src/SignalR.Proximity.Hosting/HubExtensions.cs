@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.SignalR;
+using SignalR.Proximity.Hosting;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 
 namespace SignalR.Proximity
@@ -11,21 +13,29 @@ namespace SignalR.Proximity
     /// </summary>
     internal static class HubExtensions
     {
-        internal static async Task ResolveInteractAsync(this Hub hub, ProximityHubRequest? request, object?[]? data)
+        internal static async Task ResolveInteractAsync(this Hub hub, ProximityHubRequest? request, object?[]? data,
+            IReadOnlyDictionary<string, MethodInfo> methods, ProximityHubOptions options)
         {
             var scope = request?.Scope ?? throw Refuse("the request has no scope");
             var name = scope.Request;
 
             if (name != null && name.StartsWith("Client.", StringComparison.Ordinal))
             {
-                await ResolveInteractClientAsync(hub, scope);
+                await ResolveInteractClientAsync(hub, scope, options);
                 return;
             }
 
             var proxy = ResolveInteractWithClientsProxy(hub, scope);
             if (string.IsNullOrWhiteSpace(request.Argument))
                 throw Refuse("the request has no method");
-            await proxy.SendCoreAsync(request.Argument, data ?? Array.Empty<object?>());
+            if (options.NotifyPolicy?.Invoke(hub.Context) == false)
+                throw Refuse("clients only receive on this contract");
+            if (!methods.TryGetValue(request.Argument, out var method))
+                throw Refuse($"the contract has no method '{request.Argument}'");
+            data ??= Array.Empty<object?>();
+            if (data.Length != method.GetParameters().Length)
+                throw Refuse($"'{request.Argument}' does not take {data.Length} argument(s)");
+            await proxy.SendCoreAsync(request.Argument, data);
         }
 
         private static IClientProxy ResolveInteractWithClientsProxy(Hub hub, ScopeDefinitionBase scope) => scope.Request switch
@@ -44,11 +54,16 @@ namespace SignalR.Proximity
             _ => throw UnknownScope(scope),
         };
 
-        private static async Task ResolveInteractClientAsync(Hub hub, ScopeDefinitionBase scope)
+        private static async Task ResolveInteractClientAsync(Hub hub, ScopeDefinitionBase scope, ProximityHubOptions options)
         {
             switch (scope.Request)
             {
                 case "Client.Join.Groups":
+                    // All or nothing: a refusal must not leave the client in part of the groups.
+                    if (options.GroupPolicy != null)
+                        foreach (var group in Arguments(scope))
+                            if (!await options.GroupPolicy(new ProximityGroupRequest(group, hub.Context)))
+                                throw Refuse($"the group '{group}' is not allowed");
                     foreach (var group in Arguments(scope))
                         await hub.Groups.AddToGroupAsync(hub.Context.ConnectionId, group);
                     break;
