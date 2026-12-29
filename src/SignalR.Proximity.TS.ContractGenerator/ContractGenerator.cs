@@ -44,6 +44,9 @@ namespace SignalR.Proximity
         /// </summary>
         public string TargetPath { get; }
 
+        /// <summary>
+        /// Asks for the TypeScript of the interface.
+        /// </summary>
         /// <param name=""targetPath"">The path of the TypeScript file, relative to the C# file.</param>
         public ProximityTypeScriptCodeSyncAttribute(string targetPath)
         {

@@ -40,9 +40,7 @@ namespace Samples.SignalR.Proximity
         private async void SendToUsersAction()
         {
             var targetUsers = TargetUsers.Where(u => u.IsSelected).Select(u => u.Name).ToArray();
-            string userMessage = string.Empty;
-            foreach (var user in targetUsers)
-                userMessage += $"{user}; ";
+            var userMessage = string.Concat(targetUsers.Select(user => $"{user}; "));
             await _SchoolMessageConnection.Notifier.ToUsers(targetUsers).NotifyAndWaitAsync(t => t.Send($"Send To Users: [ {userMessage}]", Name));
         }
 

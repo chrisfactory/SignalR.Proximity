@@ -42,9 +42,7 @@ namespace Samples.SignalR.Proximity
         private async void SendToUsersAction()
         {
             var targetUsers = TargetUsers.Where(u => u.IsSelected).Select(u => u.Name).ToArray();
-            string userMessage = string.Empty;
-            foreach (var user in targetUsers)
-                userMessage += $"{user}; ";
+            var userMessage = string.Concat(targetUsers.Select(user => $"{user}; "));
             await _SchoolMessageConnection.Notifier.ToUsers(targetUsers).NotifyAndWaitAsync(t => t.Send($"Send To Users: [ {userMessage}]", Name));
         }
 
@@ -57,7 +55,6 @@ namespace Samples.SignalR.Proximity
         private async void SendWorkflowProgessAction()
         {
             var targetUsers = new List<string>() { "Professor", "Ryo" }.ToArray();
-            var targetGroups = TargetGroups.Where(u => u.IsSelected).Select(u => u.Name).ToArray();
             await _SchoolMessageConnection.Notifier.ToUsers(targetUsers).NotifyAndWaitAsync(t => t.OnWorkflowProgess(new WorkflowProgess()
             {
                 Description = "test complex oject",
