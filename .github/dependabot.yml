@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly # no alert tells a vulnerability of an action designated this way
     groups:
       actions:
         patterns: ['*']

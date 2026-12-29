@@ -28,6 +28,11 @@ jobs:
 
     steps:
 
+    # It becomes a part of commands and of file names.
+    - name: Check the version
+      shell: bash
+      run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]'
+
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       with:
         persist-credentials: false
@@ -43,10 +48,12 @@ jobs:
         node-version: '24.x'
 
     - name: Create NuGet Packages
-      run: dotnet pack -c Release 
-                    /p:ContinuousIntegrationBuild=true 
-                    /p:Version=${{ env.VERSION }} 
-                    /p:PackageReleaseNotes="See https://github.com/chrisfactory/SignalR.Proximity/releases/tag/${{ env.VERSION }}"
+      shell: bash
+      run: |
+        dotnet pack -c Release \
+          -p:ContinuousIntegrationBuild=true \
+          "-p:Version=$VERSION" \
+          "-p:PackageReleaseNotes=See https://github.com/chrisfactory/SignalR.Proximity/releases/tag/$VERSION"
       working-directory: ./src
 
     - name: Create NPM Package
@@ -64,8 +71,6 @@ jobs:
       run: |
         cp src/*/bin/Release/*."$VERSION".symbols.nupkg packages
         ls -l packages
-        [ "$(ls packages/*.nupkg | wc -l)" = 5 ]
-        [ "$(ls packages/*.tgz | wc -l)" = 1 ]
 
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
@@ -86,6 +91,21 @@ jobs:
       with:
         name: packages
         path: packages
+
+    # What the other job gives is not trusted: these packages, and nothing else.
+    - name: Check the packages
+      run: |
+        diff <(ls packages) <(LC_ALL=C sort <<END
+        SignalR.Proximity.$VERSION.symbols.nupkg
+        SignalR.Proximity.AspNetCore.Extensions.$VERSION.symbols.nupkg
+        SignalR.Proximity.Core.$VERSION.symbols.nupkg
+        SignalR.Proximity.Hosting.$VERSION.symbols.nupkg
+        SignalR.Proximity.TS.ContractGenerator.$VERSION.symbols.nupkg
+        signalr-proximity-client-$VERSION.tgz
+        END
+        )
+      env:
+        LC_ALL: C
 
     - name: Setup .NET
       uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
