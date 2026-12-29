@@ -11,8 +11,15 @@
   "bugs": {
     "url": "https://github.com/chrisfactory/SignalR.Proximity/issues"
   },
+  "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
     "build": "tsc",
     "test": "npm --prefix ../../tests/interop test"

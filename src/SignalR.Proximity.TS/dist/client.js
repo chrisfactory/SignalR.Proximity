@@ -1,4 +1,4 @@
-import { keysOf } from "./contract";
+import { keysOf } from "./contract.js";
 /** Receives the messages of a contract. */
 export class ProximityClient {
     /** Obtained from the connection. */

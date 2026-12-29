@@ -1,7 +1,7 @@
-export { ProximityEndPoint } from "./endPoint";
-export type { ProximityConnection } from "./connection";
-export type { ProximityLogger } from "./log";
-export type { ConnectionState } from "./status";
-export type { ProximityClient } from "./client";
-export type { ProximityNotifier, Sender } from "./notifier";
-export type { ProximityContract, OverloadSignature } from "./contract";
+export { ProximityEndPoint } from "./endPoint.js";
+export type { ProximityConnection } from "./connection.js";
+export type { ProximityLogger } from "./log.js";
+export type { ConnectionState } from "./status.js";
+export type { ProximityClient } from "./client.js";
+export type { ProximityNotifier, Sender } from "./notifier.js";
+export type { ProximityContract, OverloadSignature } from "./contract.js";

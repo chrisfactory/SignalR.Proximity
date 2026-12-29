@@ -1,6 +1,6 @@
 import type { HubConnection } from "@microsoft/signalr";
-import { keysOf, ProximityContract, Signature } from "./contract";
-import type { JoinedGroups } from "./groups";
+import { keysOf, ProximityContract, Signature } from "./contract.js";
+import type { JoinedGroups } from "./groups.js";
 
 type Handler = (...args: unknown[]) => unknown;
 

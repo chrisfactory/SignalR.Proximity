@@ -1,4 +1,4 @@
-import { Reported } from "./log";
+import { Reported } from "./log.js";
 /** Talks to the hub of a contract. */
 export class HubLink {
     constructor(connection, contract, queue, report) {
