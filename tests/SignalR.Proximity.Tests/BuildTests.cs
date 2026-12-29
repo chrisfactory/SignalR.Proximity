@@ -17,7 +17,7 @@ public sealed class BuildTests : IDisposable
             <Project Sdk="Microsoft.NET.Sdk">
               <Import Project="{package}/build/SignalR.Proximity.TS.ContractGenerator.props" />
               <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
+                <TargetFramework>net11.0</TargetFramework>
                 <ProximityTypeScriptTasksAssembly>{Repository.PathOf("TasksAssembly")}</ProximityTypeScriptTasksAssembly>
                 <ProximityTypeScriptTaskFactory>TaskHostFactory</ProximityTypeScriptTaskFactory>
               </PropertyGroup>

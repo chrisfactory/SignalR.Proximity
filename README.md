@@ -161,6 +161,8 @@ dotnet build -p:ProximityTypeScriptVerify=true
 ```
 
 ## Migrating from 10.x
+Version 11 needs .NET 11, as version 10 needs .NET 10.
+
 .NET method names do not change on the wire, but the JSON of the arguments does:
 - TypeScript contracts with numbers, booleans, lists, arrays, nullable or nested types had wrong method names: they only worked from page to page. Regenerate them, and deploy the pages with the server;
 - a server or a .NET client that configured nothing now sends enums as text instead of numbers. Clients of version 10 cannot read them: upgrade them together, or keep numbers with `[ProximityJson(Enums = ProximityJsonEnums.Number)]`;
