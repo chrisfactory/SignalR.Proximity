@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # The actions are designated by the fingerprint of their commit, which nobody can move: this proposes the new versions, together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly # no alert tells a vulnerability of an action designated this way
+    groups:
+      actions:
+        patterns: ['*']
