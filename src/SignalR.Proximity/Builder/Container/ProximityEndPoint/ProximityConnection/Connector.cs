@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,8 +19,7 @@ namespace SignalR.Proximity
     internal sealed class Connector
     {
         private readonly HubConnection _connection;
-        private readonly IRetryPolicy _policy;
-        private readonly SignalRPolicy _signalR;
+        private readonly Retries _retries;
         private readonly JoinedGroups _groups;
         private readonly ConnectionStatus _status;
         private readonly bool _isLocal;
@@ -27,11 +27,10 @@ namespace SignalR.Proximity
         private Attempts? _current;
         private int _stops;
 
-        public Connector(HubConnection connection, IRetryPolicy policy, SignalRPolicy signalR, JoinedGroups groups, ConnectionStatus status, IConnectionTransport? transport = null)
+        public Connector(HubConnection connection, Retries retries, JoinedGroups groups, ConnectionStatus status, IConnectionTransport? transport = null)
         {
             _connection = connection;
-            _policy = policy;
-            _signalR = signalR;
+            _retries = retries;
             _groups = groups;
             _status = status;
             _isLocal = transport != null;
@@ -165,7 +164,9 @@ namespace SignalR.Proximity
         private void Begin(Attempts attempts, bool accepted)
         {
             attempts.Running = true;
-            _signalR.Paused = true;
+            _retries.Paused = true;
+            if (attempts.IsStart)
+                _retries.Begin();
             attempts.Run = Task.Run(() => RunAsync(attempts, accepted));
         }
 
@@ -173,6 +174,7 @@ namespace SignalR.Proximity
         {
             var token = attempts.Cancellation.Token;
             var context = new RetryContext();
+            var start = Stopwatch.GetTimestamp();
             try
             {
                 while (true)
@@ -193,7 +195,8 @@ namespace SignalR.Proximity
                         context.RetryReason = ex;
                     }
                     await CloseAsync().ConfigureAwait(false);
-                    var delay = _policy.NextRetryDelay(context);
+                    context.ElapsedTime = Stopwatch.GetElapsedTime(start);
+                    var delay = _retries.Next(context, attempts.IsStart);
                     context.PreviousRetryCount++;
                     if (delay == null)
                         break;
@@ -251,7 +254,8 @@ namespace SignalR.Proximity
                 if (!IsOpen(id))
                     return false;
                 _current = null;
-                _signalR.Paused = false;
+                _retries.Paused = false;
+                _retries.Connected();
                 _status.Connected();
                 attempts.Result.TrySetResult(true);
                 // Cut just now: the event was not for us.

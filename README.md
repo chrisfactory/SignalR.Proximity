@@ -117,7 +117,24 @@ Ready means that the server can reach the connection: what it sends from then on
 
 The callbacks run in the background: go through the `Dispatcher` to touch a WPF window. Their errors go to the logger. A local connection, which is never cut, does not wait for this answer and calls `OnConnected` once.
 
-After `StopAsync`, or once the retry policy has given up, `StartAsync` starts anew: join the groups again.
+### When the server is absent, or refuses
+By default, the client gives up on an absent server after about ten minutes. For an application that stays open, choose to keep trying:
+```csharp
+services.AddProximity((_, p) => p.AddEndPoint(b => b.UseUrlBase("https://hub.example").KeepConnected()));
+
+cnx.OnRefused(refusal => ShowSignIn());
+await cnx.StartAsync();   // lasts until the server is there; false when it refuses
+```
+| The server | With `KeepConnected()` | By default |
+|---|---|---|
+| is absent, restarting, too slow (5xx, 429) | never gives up, at most 30 seconds between two attempts | gives up after the last delay |
+| refuses: 401, 403, 404 before any connection, a page to sign in instead of an answer | calls `OnRefused`, then stops | calls `OnRefused` once, and goes on |
+
+A refusal comes from the authorizations of the server: a hub without `RequireAuthorization()` never answers 401 nor 403. `refusal.StatusCode` tells which one. After a cut, the first 401 is followed by one more attempt, for a session that the application has just renewed. A 404 after a successful connection is a server being replaced: the client waits for it. Without any `OnRefused`, a refusal goes to the logger.
+
+`UseRetryPolicy` takes your own delays instead. When the negotiation of SignalR is skipped, a refusal cannot be told from an absent server.
+
+After `StopAsync`, a refusal, or once the retry policy has given up, `StartAsync` starts anew: join the groups again. A connection keeps the identity it had when it opened: when the person changes, stop it then start it.
 
 ## Server: who may speak
 ```csharp
@@ -252,7 +269,7 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - overrides of `ProximityHub<T>.Interact` return `Task`;
 - `JoinGroupsAsync` and `QuitGroupsAsync` throw when the connection is closed or the server refuses. They used to do nothing;
 - `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
-- `IConnection` has new members, to add to your own implementations and test doubles: `State`, `OnConnected` and `OnStateChanged`;
+- `IConnection` has new members, to add to your own implementations and test doubles: `State`, `OnConnected`, `OnStateChanged` and `OnRefused`;
 - `StartAsync` returns, and `start()` too, once the server can reach the connection, a round trip later than before. The work done in `OnConnectedAsync` of a custom hub is part of this wait;
 - `StopAsync` ends a `StartAsync` that is still trying, which returns false;
 - `NotifyAsync` waits for the end of an `async` action, then sends its calls together. An `async void` method is refused.

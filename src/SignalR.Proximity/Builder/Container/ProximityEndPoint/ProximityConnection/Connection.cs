@@ -67,6 +67,18 @@ namespace SignalR.Proximity
             return _status.OnStateChanged(callback);
         }
 
+        public IDisposable OnRefused(Action<ConnectionRefusal> callback)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            return _status.OnRefused(refusal => { callback(refusal); return Task.CompletedTask; });
+        }
+
+        public IDisposable OnRefused(Func<ConnectionRefusal, Task> callback)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            return _status.OnRefused(callback);
+        }
+
         public async Task<bool> StartAsync(CancellationToken cancellationToken = default)
         {
             // Otherwise this start would find the connection still open, then lose it. Whoever stops it has the error of the stop.

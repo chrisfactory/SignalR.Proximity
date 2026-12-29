@@ -14,15 +14,20 @@ export class ProximityConnection {
     /** Obtained from ProximityEndPoint.connect. */
     constructor(
     /** The connection of SignalR, for what this library does not cover. */
-    hubConnection, contract, _startPolicy, _returnPolicy, report) {
+    hubConnection, contract, _retries, report) {
         this.hubConnection = hubConnection;
-        this._startPolicy = _startPolicy;
-        this._returnPolicy = _returnPolicy;
+        this._retries = _retries;
         this._status = new ConnectionStatus(error => this._link.report(`A subscriber of the connection of ${this._link.contract} failed.`, error));
         this._link = new HubLink(hubConnection, contract.path, new SendQueue(), report);
         this._groups = new JoinedGroups(this._link);
         this.notifier = createNotifier(this._link, contract);
         this.client = new ProximityClient(hubConnection, contract, this._groups);
+        _retries.onMissing = error => report(`The server does not find the hub of ${contract.path}.`, error);
+        _retries.onRefused = (refusal, isStart, isLast) => this._status.refused(refusal, isLast, () => {
+            // Whoever starts the connection has the error.
+            if (!isStart)
+                report(`The server refuses the connection of ${contract.path}.`, refusal.error);
+        });
         // During the attempts made here, their result tells what happens.
         hubConnection.onreconnecting(() => { if (!this._attempts?.running)
             this._status.change("Reconnecting"); });
@@ -57,6 +62,14 @@ export class ProximityConnection {
      */
     onStateChanged(callback) {
         return this._status.onStateChanged(callback);
+    }
+    /**
+     * Calls back when the server answers that it does not accept the connection: at a start, or when it comes back after a cut.
+     * With keepConnected() the attempts then end, and start() starts anew. Without any callback, a refusal after a cut is logged.
+     * @returns A function that ends the subscription.
+     */
+    onRefused(callback) {
+        return this._status.onRefused(callback);
     }
     /**
      * Connects, and tries again as the end point is told to, until the server can reach the connection.
@@ -98,9 +111,11 @@ export class ProximityConnection {
         try {
             stopped.throwIfAborted();
             attempts.running = true;
-            this._returnPolicy.paused = true;
-            if (state === "Connecting")
+            this._retries.paused = true;
+            if (state === "Connecting") {
+                this._retries.begin();
                 this._groups.forget();
+            }
             this._status.change(state);
             await this._tryUntilReady(state === "Reconnecting", stopped);
             stopped.throwIfAborted(); // stopped just as the answer came
@@ -114,12 +129,12 @@ export class ProximityConnection {
             throw error;
         }
         this._attempts = undefined;
-        this._returnPolicy.paused = false;
+        this._retries.paused = false;
+        this._retries.connected();
         this._status.connected();
     }
     /** @param isBack SignalR has already opened the connection again: the first attempt starts from there. */
     async _tryUntilReady(isBack, stopped) {
-        const policy = isBack ? this._returnPolicy.policy : this._startPolicy;
         const start = Date.now();
         for (let previousRetryCount = 0;; previousRetryCount++) {
             try {
@@ -134,7 +149,7 @@ export class ProximityConnection {
                 stopped.throwIfAborted();
                 await this.hubConnection.stop().catch(() => { });
                 stopped.throwIfAborted();
-                const delay = policy.nextRetryDelayInMilliseconds({ previousRetryCount, elapsedMilliseconds: Date.now() - start, retryReason: error });
+                const delay = this._retries.next({ previousRetryCount, elapsedMilliseconds: Date.now() - start, retryReason: error }, !isBack);
                 if (delay === null)
                     throw error;
                 await wait(delay, stopped);

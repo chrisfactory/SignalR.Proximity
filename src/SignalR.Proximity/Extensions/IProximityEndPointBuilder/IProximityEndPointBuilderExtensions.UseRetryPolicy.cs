@@ -42,6 +42,22 @@ namespace SignalR.Proximity
         }
 
 
+        /// <summary>
+        /// Keeps trying for as long as the server is absent, at the first start and after each cut: StartAsync then lasts until the server is there.
+        /// The attempts are more and more spaced out. They end with StopAsync, or when the server refuses the connection, which OnRefused tells.
+        /// </summary>
+        /// <param name="builder">The builder.</param>
+        /// <param name="maxDelay">The longest delay between two attempts. By default: 30 seconds.</param>
+        /// <returns>The builder.</returns>
+        public static IProximityEndPointBuilder KeepConnected(this IProximityEndPointBuilder builder, TimeSpan? maxDelay = null)
+        {
+            var delay = maxDelay ?? TimeSpan.FromSeconds(30);
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(delay, TimeSpan.Zero, nameof(maxDelay));
+            builder.Services.AddSingleton<IRetryPolicy>(new KeepConnectedPolicy(delay));
+            return builder;
+        }
+
+
         internal static IProximityEndPointBuilder UseDefaultRetryPolicy(this IProximityEndPointBuilder builder)
         {
             builder.Services.AddSingleton<IRetryPolicy, RetryPolicy>(p => new RetryPolicy(DEFAULT_RETRY_DELAYS_IN_MILLISECONDS));

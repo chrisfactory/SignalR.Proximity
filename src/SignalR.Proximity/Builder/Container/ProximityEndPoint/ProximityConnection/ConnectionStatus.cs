@@ -12,8 +12,10 @@ namespace SignalR.Proximity
     {
         private readonly SendQueue _queue;
         private readonly object _lock = new object();
-        private readonly List<Subscription> _onConnected = new List<Subscription>();
-        private readonly List<Subscription> _onStateChanged = new List<Subscription>();
+        private readonly List<Subscription<HubConnectionState>> _onConnected = new List<Subscription<HubConnectionState>>();
+        private readonly List<Subscription<HubConnectionState>> _onStateChanged = new List<Subscription<HubConnectionState>>();
+        private readonly List<Subscription<ConnectionRefusal>> _onRefused = new List<Subscription<ConnectionRefusal>>();
+        private ConnectionRefusal? _lastRefusal;
         private HubConnectionState _state = HubConnectionState.Disconnected;
         private Task _calls = Task.CompletedTask;
 
@@ -31,13 +33,38 @@ namespace SignalR.Proximity
             }
         }
 
+        /// <summary>The server does not accept the connection.</summary>
+        /// <param name="refusal">The answer of the server.</param>
+        /// <param name="isLast">The attempts end: it is told once the connection is disconnected, so that the application may start it again at once.</param>
+        public void Refused(ConnectionRefusal refusal, bool isLast)
+        {
+            lock (_lock)
+                if (isLast)
+                    _lastRefusal = refusal;
+                else
+                    Tell(refusal);
+        }
+
+        /// <summary>The server no longer has the hub, for now.</summary>
+        public void Missing(Exception error) => _queue.Report($"The server does not find the hub of {_queue.Contract}.", error);
+
+        private void Tell(ConnectionRefusal refusal)
+        {
+            if (_onRefused.Count > 0)
+                Call(_onRefused, refusal);
+            else
+                _queue.Report($"The server refuses the connection of {_queue.Contract}.", refusal.Error);
+        }
+
+        public IDisposable OnRefused(Func<ConnectionRefusal, Task> callback) => Subscribe(_onRefused, callback);
+
         public IDisposable OnConnected(Func<Task> callback) => Subscribe(_onConnected, _ => callback());
 
         public IDisposable OnStateChanged(Func<HubConnectionState, Task> callback) => Subscribe(_onStateChanged, callback);
 
-        private Subscription Subscribe(List<Subscription> subscriptions, Func<HubConnectionState, Task> callback)
+        private Subscription<T> Subscribe<T>(List<Subscription<T>> subscriptions, Func<T, Task> callback)
         {
-            var subscription = new Subscription(callback, s => { lock (_lock) subscriptions.Remove(s); });
+            var subscription = new Subscription<T>(callback, s => { lock (_lock) subscriptions.Remove(s); });
             lock (_lock)
                 subscriptions.Add(subscription);
             return subscription;
@@ -51,25 +78,30 @@ namespace SignalR.Proximity
                     return;
                 _state = state;
                 Call(_onStateChanged, state);
+                if (state == HubConnectionState.Disconnected && _lastRefusal is { } refusal)
+                {
+                    _lastRefusal = null;
+                    Tell(refusal);
+                }
             }
         }
 
-        private void Call(List<Subscription> subscriptions, HubConnectionState state)
+        private void Call<T>(List<Subscription<T>> subscriptions, T value)
         {
             var called = subscriptions.ToArray();
             if (called.Length > 0)
                 _calls = _calls.ContinueWith(_ =>
                 {
                     foreach (var subscription in called)
-                        _ = CallAsync(subscription, state);
+                        _ = CallAsync(subscription, value);
                 }, TaskScheduler.Default);
         }
 
-        private async Task CallAsync(Subscription subscription, HubConnectionState state)
+        private async Task CallAsync<T>(Subscription<T> subscription, T value)
         {
             try
             {
-                await subscription.CallAsync(state).ConfigureAwait(false);
+                await subscription.CallAsync(value).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -77,19 +109,19 @@ namespace SignalR.Proximity
             }
         }
 
-        private sealed class Subscription : IDisposable
+        private sealed class Subscription<T> : IDisposable
         {
-            private readonly Func<HubConnectionState, Task> _callback;
-            private readonly Action<Subscription> _remove;
+            private readonly Func<T, Task> _callback;
+            private readonly Action<Subscription<T>> _remove;
             private volatile bool _disposed;
 
-            public Subscription(Func<HubConnectionState, Task> callback, Action<Subscription> remove)
+            public Subscription(Func<T, Task> callback, Action<Subscription<T>> remove)
             {
                 _callback = callback;
                 _remove = remove;
             }
 
-            public Task CallAsync(HubConnectionState state) => _disposed ? Task.CompletedTask : _callback(state);
+            public Task CallAsync(T value) => _disposed ? Task.CompletedTask : _callback(value);
 
             public void Dispose()
             {

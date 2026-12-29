@@ -18,7 +18,7 @@ namespace SignalR.Proximity
             Services.AddSingleton<IContractDescriptor>(p => p.GetRequiredService<IContractDescriptor<TContract>>());
 
             Services.AddSingleton<ArgumentFormat>();
-            Services.AddSingleton<SignalRPolicy>();
+            Services.AddSingleton<Retries>();
             Services.AddSingleton<HubConnectionBuilderConfigure<TContract>>();
             Services.AddSingleton(p => p.GetRequiredService<HubConnectionBuilderConfigure<TContract>>().Configure(build));
             Services.AddSingleton(p => p.GetRequiredService<IHubConnectionBuilder>().Build());
@@ -46,7 +46,7 @@ namespace SignalR.Proximity
     internal class HubConnectionBuilderConfigure<TContract>
     {
         private readonly ProximityEndPointConfig _config;
-        private readonly SignalRPolicy _retryPolicy;
+        private readonly Retries _retries;
         private readonly IPatternProvider _urlProvider;
         private readonly Action<HttpConnectionOptions> _configureHttpConnection;
         private readonly Action<IHubConnectionBuilder>? _customConfigHub;
@@ -55,7 +55,7 @@ namespace SignalR.Proximity
         public HubConnectionBuilderConfigure(
             IServiceProvider serviceProvider,
             IOptions<ProximityEndPointConfig> configOptions,
-            SignalRPolicy retryPolicy,
+            Retries retries,
             IPatternProvider urlProvider,
             Action<HttpConnectionOptions> configureHttpConnection,
             ArgumentFormat format)
@@ -64,7 +64,7 @@ namespace SignalR.Proximity
             _customConfigHub = serviceProvider.GetService<Action<IHubConnectionBuilder>>();
             _transport = serviceProvider.GetService<IConnectionTransport>();
             _config = configOptions.Value;
-            _retryPolicy = retryPolicy;
+            _retries = retries;
             _urlProvider = urlProvider;
             _configureHttpConnection = configureHttpConnection;
         }
@@ -72,7 +72,7 @@ namespace SignalR.Proximity
         public IHubConnectionBuilder Configure(IHubConnectionBuilder builder)
         {
             var pattern = _urlProvider.GetPattern();
-            builder.WithAutomaticReconnect(_retryPolicy);
+            builder.WithAutomaticReconnect(_retries);
             if (_transport == null)
                 builder.WithUrl(GetHubUrl(_config.UrlBase, pattern), _configureHttpConnection);
             _customConfigHub?.Invoke(builder);
