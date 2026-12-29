@@ -1,4 +1,4 @@
-import type { IRetryPolicy, RetryContext } from "@microsoft/signalr";
+import { IRetryPolicy, RetryContext, TimeoutError } from "@microsoft/signalr";
 
 /** The delays of SignalR. */
 export const defaultDelays: readonly number[] = [0, 2000, 10000, 30000];
@@ -38,6 +38,18 @@ export function tellingRefusal(policy: IRetryPolicy, onRefused: (error: Error) =
     };
 }
 
+/** What SignalR is given: it closes the connection instead of trying again while the attempts are made here. */
+export class SignalRPolicy implements IRetryPolicy {
+    paused = false;
+
+    constructor(readonly policy: IRetryPolicy) {
+    }
+
+    nextRetryDelayInMilliseconds(context: RetryContext): number | null {
+        return this.paused ? null : this.policy.nextRetryDelayInMilliseconds(context);
+    }
+}
+
 /** Waits, unless the signal ends the wait with its own error. */
 export function wait(delay: number, signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -46,4 +58,26 @@ export function wait(delay: number, signal: AbortSignal): Promise<void> {
         const timer = setTimeout(() => { signal.removeEventListener("abort", stop); resolve(); }, delay);
         signal.addEventListener("abort", stop, { once: true });
     });
+}
+
+/** The result of an operation, unless the signal ends the wait first with its own error. */
+export async function unlessAborted(operation: Promise<void>, signal: AbortSignal): Promise<void> {
+    let stop = () => { };
+    const aborted = new Promise<never>((_, reject) => stop = () => reject(signal.reason));
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+        await Promise.race([operation, aborted]);
+    } finally {
+        signal.removeEventListener("abort", stop);
+    }
+}
+
+/** The result of an operation, or a TimeoutError. */
+export async function within(delay: number, operation: Promise<void>, problem: string): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        await Promise.race([operation, new Promise<never>((_, reject) => timer = setTimeout(() => reject(new TimeoutError(problem)), delay))]);
+    } finally {
+        clearTimeout(timer);
+    }
 }

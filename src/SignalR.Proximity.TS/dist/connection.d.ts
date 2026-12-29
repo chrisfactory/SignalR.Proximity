@@ -3,12 +3,14 @@ import { ProximityClient } from "./client.js";
 import { ProximityContract } from "./contract.js";
 import { Report } from "./log.js";
 import { ProximityNotifier } from "./notifier.js";
+import { SignalRPolicy } from "./retry.js";
 import { ConnectionState } from "./status.js";
 /** A connection bound to a contract. */
 export declare class ProximityConnection<TContract extends object> {
     /** The connection of SignalR, for what this library does not cover. */
     readonly hubConnection: HubConnection;
-    private readonly _retryPolicy;
+    private readonly _startPolicy;
+    private readonly _returnPolicy;
     /** Sends messages. */
     readonly notifier: ProximityNotifier<TContract>;
     /** Receives messages. */
@@ -17,14 +19,15 @@ export declare class ProximityConnection<TContract extends object> {
     private readonly _groups;
     private readonly _link;
     private _stopping?;
-    private _starting?;
+    /** The attempts made here, at a start or when a return after a cut is not over: they end once the server can reach the connection. */
+    private _attempts?;
     /** Obtained from ProximityEndPoint.connect. */
     constructor(
     /** The connection of SignalR, for what this library does not cover. */
-    hubConnection: HubConnection, contract: ProximityContract<TContract>, _retryPolicy: IRetryPolicy, report: Report);
+    hubConnection: HubConnection, contract: ProximityContract<TContract>, _startPolicy: IRetryPolicy, _returnPolicy: SignalRPolicy, report: Report);
     /** The identifier given by the server, null when disconnected. */
     get connectionId(): string | null;
-    /** Connected means ready to use. */
+    /** Connected means ready to use: the server can reach the connection, and its groups are joined again. */
     get state(): ConnectionState;
     /**
      * Calls back each time the connection is ready to use: the first time, then after each cut. What was sent meanwhile is lost:
@@ -38,13 +41,21 @@ export declare class ProximityConnection<TContract extends object> {
      */
     onStateChanged(callback: (state: ConnectionState) => unknown): () => void;
     /**
-     * Connects, and tries again as the end point is told to. Fails once it gives up, or when stop() ends the attempts.
+     * Connects, and tries again as the end point is told to, until the server can reach the connection.
+     * Fails once it gives up, or when stop() ends the attempts.
      * The error goes to whoever awaits the result, or to the logger when nobody does.
      */
     start(): Promise<void>;
     /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */
     stop(): Promise<void>;
     private _stop;
-    private _startWithRetry;
-    private _tryStart;
+    private _attempt;
+    private _run;
+    /** @param isBack SignalR has already opened the connection again: the first attempt starts from there. */
+    private _tryUntilReady;
+    /**
+     * Waits until the server can reach the connection, then joins its groups again.
+     * SignalR says "connected" a little before: a message sent meanwhile is lost without any error.
+     */
+    private _reach;
 }

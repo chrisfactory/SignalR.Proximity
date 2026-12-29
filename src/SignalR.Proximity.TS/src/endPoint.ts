@@ -2,7 +2,7 @@ import { HubConnectionBuilder, IHttpConnectionOptions, IRetryPolicy } from "@mic
 import { ProximityConnection } from "./connection.js";
 import { ProximityContract } from "./contract.js";
 import { ProximityLogger, reportTo } from "./log.js";
-import { defaultDelays, endless, listOf, tellingRefusal, untilRefused } from "./retry.js";
+import { defaultDelays, endless, listOf, SignalRPolicy, tellingRefusal, untilRefused } from "./retry.js";
 
 /** A server that hosts the hubs of contracts. Its settings apply to the connections opened afterwards. */
 export class ProximityEndPoint {
@@ -73,9 +73,9 @@ export class ProximityEndPoint {
             url += `?username=${encodeURIComponent(this._userName)}`;
         }
         const report = reportTo(this._logger);
-        const afterCut = tellingRefusal(this._retryPolicy, error => report(`The server refuses the connection of ${contract.path}.`, error));
+        const afterCut = new SignalRPolicy(tellingRefusal(this._retryPolicy, error => report(`The server refuses the connection of ${contract.path}.`, error)));
         const builder = new HubConnectionBuilder().withUrl(url, options).withAutomaticReconnect(afterCut);
         if (typeof this._logger === "object") builder.configureLogging(this._logger);
-        return new ProximityConnection(builder.build(), contract, untilRefused(this._retryPolicy), report);
+        return new ProximityConnection(builder.build(), contract, untilRefused(this._retryPolicy), afterCut, report);
     }
 }

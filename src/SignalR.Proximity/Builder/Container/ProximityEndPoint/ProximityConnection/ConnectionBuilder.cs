@@ -18,6 +18,7 @@ namespace SignalR.Proximity
             Services.AddSingleton<IContractDescriptor>(p => p.GetRequiredService<IContractDescriptor<TContract>>());
 
             Services.AddSingleton<ArgumentFormat>();
+            Services.AddSingleton<SignalRPolicy>();
             Services.AddSingleton<HubConnectionBuilderConfigure<TContract>>();
             Services.AddSingleton(p => p.GetRequiredService<HubConnectionBuilderConfigure<TContract>>().Configure(build));
             Services.AddSingleton(p => p.GetRequiredService<IHubConnectionBuilder>().Build());
@@ -25,6 +26,7 @@ namespace SignalR.Proximity
             Services.AddSingleton(p => new SendQueue(typeof(TContract), p.GetService<ApplicationServices>()?.Provider.GetService<ILogger<INotifier<TContract>>>()));
             Services.AddSingleton<JoinedGroups>();
             Services.AddSingleton<ConnectionStatus>();
+            Services.AddSingleton<Connector>();
             Services.AddSingleton<IClientBuilder<TContract>, ClientBuilder<TContract>>();
             Services.AddSingleton(p => p.GetRequiredService<IClientBuilder<TContract>>().Build());
             Services.AddSingleton<INotifierBuilder<TContract>, NotifierBuilder<TContract>>();
@@ -44,7 +46,7 @@ namespace SignalR.Proximity
     internal class HubConnectionBuilderConfigure<TContract>
     {
         private readonly ProximityEndPointConfig _config;
-        private readonly IRetryPolicy _retryPolicy;
+        private readonly SignalRPolicy _retryPolicy;
         private readonly IPatternProvider _urlProvider;
         private readonly Action<HttpConnectionOptions> _configureHttpConnection;
         private readonly Action<IHubConnectionBuilder>? _customConfigHub;
@@ -53,7 +55,7 @@ namespace SignalR.Proximity
         public HubConnectionBuilderConfigure(
             IServiceProvider serviceProvider,
             IOptions<ProximityEndPointConfig> configOptions,
-            IRetryPolicy retryPolicy,
+            SignalRPolicy retryPolicy,
             IPatternProvider urlProvider,
             Action<HttpConnectionOptions> configureHttpConnection,
             ArgumentFormat format)

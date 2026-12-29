@@ -1,3 +1,4 @@
+import { TimeoutError } from "@microsoft/signalr";
 /** The delays of SignalR. */
 export const defaultDelays = [0, 2000, 10000, 30000];
 /** Gives up after the last delay. */
@@ -31,6 +32,16 @@ export function tellingRefusal(policy, onRefused) {
         }
     };
 }
+/** What SignalR is given: it closes the connection instead of trying again while the attempts are made here. */
+export class SignalRPolicy {
+    constructor(policy) {
+        this.policy = policy;
+        this.paused = false;
+    }
+    nextRetryDelayInMilliseconds(context) {
+        return this.paused ? null : this.policy.nextRetryDelayInMilliseconds(context);
+    }
+}
 /** Waits, unless the signal ends the wait with its own error. */
 export function wait(delay, signal) {
     return new Promise((resolve, reject) => {
@@ -39,4 +50,26 @@ export function wait(delay, signal) {
         const timer = setTimeout(() => { signal.removeEventListener("abort", stop); resolve(); }, delay);
         signal.addEventListener("abort", stop, { once: true });
     });
+}
+/** The result of an operation, unless the signal ends the wait first with its own error. */
+export async function unlessAborted(operation, signal) {
+    let stop = () => { };
+    const aborted = new Promise((_, reject) => stop = () => reject(signal.reason));
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+        await Promise.race([operation, aborted]);
+    }
+    finally {
+        signal.removeEventListener("abort", stop);
+    }
+}
+/** The result of an operation, or a TimeoutError. */
+export async function within(delay, operation, problem) {
+    let timer;
+    try {
+        await Promise.race([operation, new Promise((_, reject) => timer = setTimeout(() => reject(new TimeoutError(problem)), delay))]);
+    }
+    finally {
+        clearTimeout(timer);
+    }
 }
