@@ -106,6 +106,7 @@ await cnx.Client.JoinGroupsAsync("red");    // once the connection is started
 await cnx.Client.QuitGroupsAsync("red");
 cnx.Client.Dettach(inbox);
 ```
+After a cut of the network, the connection comes back by itself and joins its groups again; the policy of the server is evaluated again, and a refusal goes to the logger. What was sent during the cut is lost. After `StopAsync`, or once the retry policy has given up, `StartAsync` starts anew: join the groups again.
 
 ## Server: who may speak
 ```csharp

@@ -24,6 +24,7 @@ namespace SignalR.Proximity
 
         /// <summary>
         /// Joins the specified groups. Fails when the connection is closed or when the server refuses a group.
+        /// A connection that comes back by itself after a cut joins them again.
         /// </summary>
         /// <param name="groups">The groups to join.</param>
         /// <returns>A task that represents the asynchronous operation.</returns>

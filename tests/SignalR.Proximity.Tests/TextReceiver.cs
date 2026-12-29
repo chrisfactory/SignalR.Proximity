@@ -9,6 +9,8 @@ internal class TextReceiver(Func<string, string>? read = null) : ITestContract
 
     public string[] Received { get { lock (_received) return [.. _received]; } }
 
+    public void Clear() { lock (_received) _received.Clear(); }
+
     public void Text(string value)
     {
         value = read?.Invoke(value) ?? value;
