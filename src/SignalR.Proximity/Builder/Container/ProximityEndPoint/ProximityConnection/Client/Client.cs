@@ -9,14 +9,14 @@ namespace SignalR.Proximity
     internal class Client<TContract> : IClient<TContract>
     {
         private readonly HubConnection _connection;
-        private readonly SendQueue _queue;
+        private readonly JoinedGroups _groups;
         private readonly ArgumentFormat _format;
         private readonly IContractDescriptor<TContract> _descriptor;
         private readonly Dictionary<object, List<IDisposable>> _attached = new Dictionary<object, List<IDisposable>>(ReferenceEqualityComparer.Instance);
 
-        public Client(HubConnection cnx, SendQueue queue, ArgumentFormat format, IContractDescriptor<TContract> descriptor)
+        public Client(HubConnection cnx, JoinedGroups groups, ArgumentFormat format, IContractDescriptor<TContract> descriptor)
         {
-            this._queue = queue;
+            this._groups = groups;
             this._format = format;
             this._connection = cnx;
             this._descriptor = descriptor;
@@ -60,12 +60,8 @@ namespace SignalR.Proximity
                     subscription.Dispose();
         }
 
-        public Task JoinGroupsAsync(params string[] groups) => InteractAsync(ClientScopeDefinition.JoinGroups(groups));
+        public Task JoinGroupsAsync(params string[] groups) => _groups.JoinAsync(groups);
 
-        public Task QuitGroupsAsync(params string[] groups) => InteractAsync(ClientScopeDefinition.QuitGroups(groups));
-
-        // In the queue, so as not to overtake a notification sent before.
-        private Task InteractAsync(ClientScopeDefinition scope) =>
-            _queue.SendAsync(() => _connection.InvokeAsync("Interact", new ProximityHubRequest() { Scope = scope }, Array.Empty<object>()));
+        public Task QuitGroupsAsync(params string[] groups) => _groups.QuitAsync(groups);
     }
 }

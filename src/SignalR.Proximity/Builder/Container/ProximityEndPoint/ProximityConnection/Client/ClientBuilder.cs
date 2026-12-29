@@ -6,11 +6,11 @@ namespace SignalR.Proximity
 {
     internal class ClientBuilder<TContract> : IClientBuilder<TContract>
     {
-        public ClientBuilder(HubConnection cnx, SendQueue queue, ArgumentFormat format)
+        public ClientBuilder(HubConnection cnx, JoinedGroups groups, ArgumentFormat format)
         {
             Services = new ServiceCollection();
             Services.AddSingleton(cnx);
-            Services.AddSingleton(queue);
+            Services.AddSingleton(groups);
             Services.AddSingleton(format);
         }
         public IServiceCollection Services { get; }

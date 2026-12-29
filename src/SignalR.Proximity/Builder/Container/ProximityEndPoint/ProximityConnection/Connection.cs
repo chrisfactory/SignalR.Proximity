@@ -14,19 +14,22 @@ namespace SignalR.Proximity
         private readonly IRetryPolicy _policy;
         private readonly Lazy<INotifier<TContract>> _notifier;
         private readonly Lazy<IClient<TContract>> _client;
+        private readonly JoinedGroups _groups;
 
         public Connection(
             HubConnection connection,
             IRetryPolicy policy,
             Lazy<INotifier<TContract>> notifier,
             Lazy<IClient<TContract>> client,
-            SendQueue queue)
+            SendQueue queue,
+            JoinedGroups groups)
         {
             Queue = queue;
             _connection = connection;
             _policy = policy;
             _notifier = notifier;
             _client = client;
+            _groups = groups;
         }
 
 
@@ -37,7 +40,12 @@ namespace SignalR.Proximity
 
         public string? ConnectionId { get { return _connection.ConnectionId; } }
 
-        public Task<bool> StartAsync(CancellationToken cancellationToken = default) => _connection.StartWithRetryAsync(_policy, cancellationToken);
+        public Task<bool> StartAsync(CancellationToken cancellationToken = default)
+        {
+            if (_connection.State == HubConnectionState.Disconnected)
+                _groups.Forget();
+            return _connection.StartWithRetryAsync(_policy, cancellationToken);
+        }
 
         public async Task StopAsync(CancellationToken cancellationToken = default)
         {
