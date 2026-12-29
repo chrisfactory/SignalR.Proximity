@@ -1,6 +1,6 @@
 // Driven by NodeClient.cs: commands arrive on stdin, events leave on stdout, one JSON object per line.
 import { createInterface } from "node:readline";
-import { ProximityEndPoint } from "@signalr-proximity/client";
+import { connectionsContract, ProximityEndPoint, type ProximityConnection, type ProximityConnections } from "@signalr-proximity/client";
 import { testContract, type ITestContract, type Step } from "./generated/ITestContract";
 
 const emit = (event: string, data: object = {}) => console.log(JSON.stringify({ event, ...data }));
@@ -36,6 +36,13 @@ connection.onConnected(() => emit("unwanted"))();
 
 const notifier = connection.notifier.toAll();
 const step: Step = { fullName: "read", state: "InProgress", note: null, total: 3, day: "2026-12-29" };
+let connections: ProximityConnection<ProximityConnections> | undefined;
+const connectConnections = async () => {
+    const opened = endPoint.connect(connectionsContract);
+    opened.client.attach({ Disconnect: () => { }, Disconnected: (users, count) => emit("disconnected", { users, connections: count }) });
+    await opened.start();
+    return opened;
+};
 // Nobody awaits these.
 const forget = (text: string) => { notifier.Text(text); };
 const commands: Record<string, (...args: any[]) => unknown> = {
@@ -55,6 +62,11 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     forgetGroups: () => { connection.client.joinGroups("a"); },
     join: (...groups: string[]) => connection.client.joinGroups(...groups),
     quit: (...groups: string[]) => connection.client.quitGroups(...groups),
+    disconnect: async (user: string, contracts?: string[]) => {
+        connections ??= await connectConnections();
+        const target = connections.notifier.toUsers(user);
+        await (contracts ? target.Disconnect(contracts) : target.Disconnect());
+    },
     start: () => connection.start(),
     connectionId: () => connection.connectionId,
     // An application that wants its connection back, whatever ended it.
@@ -87,5 +99,6 @@ for await (const line of createInterface({ input: process.stdin })) {
         emit("done", { id, error: String(error) });
     }
 }
+await connections?.stop();
 await connection.stop();
 process.exit(0);

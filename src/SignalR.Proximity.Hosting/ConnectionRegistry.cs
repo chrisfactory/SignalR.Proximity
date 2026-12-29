@@ -9,7 +9,17 @@ using System.Threading.Tasks;
 
 namespace SignalR.Proximity.Hosting
 {
-    /// <summary>The open connections of the users to the hubs of this program, and the users cut recently.</summary>
+    /// <summary>Whose connections to cut.</summary>
+    internal sealed record CutTarget(IReadOnlyCollection<string>? UserNames, IReadOnlyCollection<string>? GroupNames)
+    {
+        public static readonly CutTarget Everyone = new CutTarget(null, null);
+
+        public static CutTarget Users(IReadOnlyCollection<string> names) => new CutTarget(names, null);
+
+        public static CutTarget Groups(IReadOnlyCollection<string> names) => new CutTarget(null, names);
+    }
+
+    /// <summary>The open connections of the clients to the hubs of this program, and the cuts made recently.</summary>
     /// <remarks>
     /// A connection may carry the identity of a session that ends while it is being opened: identified before the cut, known here after it.
     /// Hence a number for each cut, and for each request the number of the last cut when it began, before anything identified it.
@@ -22,7 +32,7 @@ namespace SignalR.Proximity.Hosting
 
         private readonly object _lock = new object();
         private readonly Dictionary<string, Connection> _connections = new Dictionary<string, Connection>();
-        private readonly Dictionary<string, Cut> _cuts = new Dictionary<string, Cut>();
+        private readonly Dictionary<CutScope, Cut> _cuts = new Dictionary<CutScope, Cut>();
         private long _lastCut;
 
         /// <summary>A request arrives, and nothing has identified it yet.</summary>
@@ -33,16 +43,16 @@ namespace SignalR.Proximity.Hosting
                 request.Items[LastCutKey] = last;
         }
 
-        public void Opened(HubCallerContext context)
+        public void Opened(HubCallerContext context, string contract)
         {
-            if (context.UserIdentifier is not { } user || context.Features.Get<LocalParticipant>() != null)
+            if (context.Features.Get<LocalParticipant>() != null)
                 return;
-            var connection = new Connection(context, user);
+            var connection = new Connection(context, contract);
             lock (_lock)
             {
                 if (!_connections.TryAdd(context.ConnectionId, connection))
                     return;
-                if (!_cuts.TryGetValue(user, out var cut) || !BeganBefore(cut, context.GetHttpContext()))
+                if (!IsCut(connection, context.GetHttpContext()))
                     return;
             }
             connection.Close();
@@ -56,25 +66,69 @@ namespace SignalR.Proximity.Hosting
             connection?.Ended.TrySetResult();
         }
 
-        public Task CutAsync(string user)
+        public void Joined(string connectionId, string group)
         {
+            lock (_lock)
+                if (_connections.TryGetValue(connectionId, out var connection))
+                    connection.Groups.Add(group);
+        }
+
+        public void Quitted(string connectionId, string group)
+        {
+            lock (_lock)
+                if (_connections.TryGetValue(connectionId, out var connection))
+                    connection.Groups.Remove(group);
+        }
+
+        /// <summary>Cuts the connections of a target. Once it ends, they receive nothing more.</summary>
+        /// <param name="target">Whose connections.</param>
+        /// <param name="contracts">On which contracts, null for all.</param>
+        public async Task<(string[] Users, int Count)> CutAsync(CutTarget target, IReadOnlyCollection<string>? contracts)
+        {
+            var (users, groups) = (target.UserNames?.ToHashSet(), target.GroupNames?.ToHashSet());
+            var names = contracts?.ToHashSet(StringComparer.OrdinalIgnoreCase);
             Connection[] connections;
             lock (_lock)
             {
-                var now = Environment.TickCount64;
-                foreach (var old in _cuts.Where(c => now - c.Value.At > Memory.TotalMilliseconds).Select(c => c.Key).ToArray())
-                    _cuts.Remove(old);
-                _cuts[user] = new Cut(Interlocked.Increment(ref _lastCut), now);
-                connections = _connections.Values.Where(c => c.User == user).ToArray();
+                // A connection being opened is in no group yet.
+                if (groups == null)
+                    Remember(users, names);
+                connections = _connections.Values.Where(c =>
+                    names?.Contains(c.Contract) != false
+                    && (users == null || c.User != null && users.Contains(c.User))
+                    && (groups == null || c.Groups.Overlaps(groups))).ToArray();
             }
             foreach (var connection in connections)
                 connection.Close();
-            return Task.WhenAll(connections.Select(c => c.Ended.Task));
+            await Task.WhenAll(connections.Select(c => c.Ended.Task));
+            return (connections.Select(c => c.User).OfType<string>().Distinct().ToArray(), connections.Length);
         }
 
-        // Without a request, nothing tells when the connection began.
-        private static bool BeganBefore(Cut cut, HttpContext? request) =>
-            request != null && !(request.Items.TryGetValue(LastCutKey, out var last) && (long)last! >= cut.Number);
+        private void Remember(IEnumerable<string?>? users, IEnumerable<string?>? contracts)
+        {
+            var now = Environment.TickCount64;
+            foreach (var old in _cuts.Where(c => now - c.Value.At > Memory.TotalMilliseconds).Select(c => c.Key).ToArray())
+                _cuts.Remove(old);
+            var cut = new Cut(Interlocked.Increment(ref _lastCut), now);
+            foreach (var user in users ?? new string?[] { null })
+                foreach (var contract in contracts ?? new string?[] { null })
+                    _cuts[new CutScope(user, contract?.ToLowerInvariant())] = cut;
+        }
+
+        private bool IsCut(Connection connection, HttpContext? request)
+        {
+            // Without a request, nothing tells when the connection began.
+            if (_cuts.Count == 0 || request == null)
+                return false;
+            var began = request.Items.TryGetValue(LastCutKey, out var last) ? (long)last! : 0;
+            return Follows(null, null) || Follows(null, connection.Contract)
+                || connection.User != null && (Follows(connection.User, null) || Follows(connection.User, connection.Contract));
+
+            bool Follows(string? user, string? contract) => _cuts.TryGetValue(new CutScope(user, contract), out var cut) && cut.Number > began;
+        }
+
+        /// <summary>Null stands for every user, or every contract.</summary>
+        private readonly record struct CutScope(string? User, string? Contract);
 
         private readonly record struct Cut(long Number, long At);
 
@@ -82,14 +136,18 @@ namespace SignalR.Proximity.Hosting
         {
             private readonly HubCallerContext _context;
 
-            public Connection(HubCallerContext context, string user)
+            public Connection(HubCallerContext context, string contract)
             {
                 _context = context;
-                User = user;
+                Contract = contract;
                 context.ConnectionAborted.Register(() => Ended.TrySetResult());
             }
 
-            public string User { get; }
+            public string? User => _context.UserIdentifier;
+
+            public string Contract { get; }
+
+            public HashSet<string> Groups { get; } = new HashSet<string>();
 
             /// <summary>Nothing more is sent.</summary>
             public TaskCompletionSource Ended { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

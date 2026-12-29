@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SignalR.Proximity.Core;
+using SignalR.Proximity;
 using SignalR.Proximity.Hosting;
 using System;
 
@@ -110,9 +111,29 @@ namespace Microsoft.AspNetCore.Builder
         {
             return builder.InnerMapProximity<TProximityHub, TContract>(config, configureOptions);
         }
+        /// <summary>
+        /// Maps the hub of <see cref="IProximityConnections"/>, which cuts the connections of users, of groups or of everyone, on the other contracts of this program.
+        /// </summary>
+        /// <remarks>
+        /// Whoever is accepted can disconnect anybody, and sees who is disconnected: give it an authorization of ASP.NET Core,
+        /// as in <c>MapProximityConnections().RequireAuthorization("policy")</c>. Without one, only the local connections of this program are accepted.
+        /// A connection to this hub is closed when its authentication expires.
+        /// </remarks>
+        /// <param name="builder">The endpoint route builder.</param>
+        /// <param name="configureOptions">The options to configure the hub.</param>
+        /// <returns>The endpoint of the hub.</returns>
+        public static HubEndpointConventionBuilder MapProximityConnections(this IEndpointRouteBuilder builder, Action<IProximityHubBuilder>? configureOptions = null) =>
+            builder.InnerMapProximity<ConnectionsHub, IProximityConnections>(null, p =>
+            {
+                p.ConfigureHttpConnection(o => o.CloseOnAuthenticationExpiration = true);
+                configureOptions?.Invoke(p);
+            });
+
         private static HubEndpointConventionBuilder InnerMapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration? config, Action<IProximityHubBuilder>? configureOptions)
         where TProximityHub : ProximityHub<TContract>
         {
+            if (typeof(TContract) == typeof(IProximityConnections) && typeof(TProximityHub) != typeof(ConnectionsHub))
+                throw new InvalidOperationException("IProximityConnections has its own hub: call MapProximityConnections().");
             var proximityBuilder = builder.ServiceProvider.GetService<IProximityHubBuilder<TProximityHub, TContract>>()
                 ?? throw new InvalidOperationException($"MapProximity<{typeof(TContract).Name}>() needs the services of the hub: add services.AddProximity(), without argument, from SignalR.Proximity.Hosting. The one that takes a function only adds an end point.");
             proximityBuilder.UseEndpointRouteBuilder(builder);

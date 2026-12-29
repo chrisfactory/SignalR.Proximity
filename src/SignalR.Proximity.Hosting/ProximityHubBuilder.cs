@@ -17,7 +17,6 @@ namespace SignalR.Proximity.Hosting
         {
             _registry = registry;
             Services = ServiceCollectionFactory.Create();
-            Services.AddSingleton<Action<HttpConnectionDispatcherOptions>>((e)=>{ });
             Services.AddOptions<ProximityConfigurationCore>(); 
             Services.AddSingleton<IContractDescriptor<TContract>, ContractDescriptor<TContract>>();
             Services.AddSingleton<IContractDescriptor>(p => p.GetRequiredService<IContractDescriptor<TContract>>());
@@ -29,13 +28,17 @@ namespace SignalR.Proximity.Hosting
         public HubEndpointConventionBuilder Build()
         {
             var provider = this.Services.BuildServiceProvider();
-            var httpOptions = provider.GetRequiredService<Action<HttpConnectionDispatcherOptions>>();
+            var httpOptions = provider.GetServices<Action<HttpConnectionDispatcherOptions>>();
             var endPointBuilder = provider.GetRequiredService<IEndpointRouteBuilder>();
             var patternProvider = provider.GetRequiredService<IPatternProvider>();
             var pattern = patternProvider.GetPattern();
             var options = provider.GetRequiredService<IOptions<ProximityHubOptions>>().Value;
             _registry.Add<TProximityHub, TContract>(pattern, options);
-            return endPointBuilder.MapHub<TProximityHub>(pattern, httpOptions).WithMetadata(options);
+            return endPointBuilder.MapHub<TProximityHub>(pattern, o =>
+            {
+                foreach (var configure in httpOptions)
+                    configure(o);
+            }).WithMetadata(options);
         }
     }
 }

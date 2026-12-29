@@ -25,11 +25,15 @@ public class DisconnectUserTests
         {
             e.MapGet("/login/{name}", (string name, HttpContext http) => http.SignInAsync(new ClaimsPrincipal(
                 new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, name)], "Cookies"))));
-            e.MapGet("/logout", async (HttpContext http, IProximityConnections connections) =>
+            e.MapGet("/logout", async (HttpContext http, IProximityEndPoint endPoint) =>
             {
                 await http.SignOutAsync();
-                await connections.DisconnectUserAsync(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var connections = endPoint.Connect<IProximityConnections>();
+                await connections.StartAsync();
+                await connections.Notifier.ToUsers(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!).NotifyAndWaitAsync(c => c.Disconnect());
+                await connections.StopAsync();
             });
+            e.MapProximityConnections();
             e.MapProximity<ITestContract>(p => p.ReceiveOnly()).RequireAuthorization();
         }, s =>
         {
@@ -76,6 +80,7 @@ public class DisconnectUserTests
         {
             e.MapProximity<ITestContract>();
             e.MapProximity<CarelessHub, IOtherContract>();
+            e.MapProximityConnections();
         }, s => IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint()));
         // The program itself, under the name of the user.
         var program = server.Services.GetRequiredService<IProximityEndPoint>().Connect<ITestContract>(o => o.Headers["username"] = "ada");
@@ -92,7 +97,7 @@ public class DisconnectUserTests
         foreach (var start in new[] { program.StartAsync(), ada.StartAsync(), again.StartAsync(), other.StartAsync(), bob.StartAsync() })
             Assert.True(await start);
 
-        await server.Services.GetRequiredService<IProximityConnections>().DisconnectUserAsync("ada").WaitAsync(TimeSpan.FromSeconds(5));
+        await DisconnectAsync(server, "ada").WaitAsync(TimeSpan.FromSeconds(5));
 
         HubConnectionState[] kept = [HubConnectionState.Connecting, HubConnectionState.Connected];
         await Eventually.TrueAsync(() => states[1..4].All(s => s.Count == 4));
@@ -115,14 +120,18 @@ public class DisconnectUserTests
     public async Task A_connection_being_opened_does_not_escape(HttpTransportType transport)
     {
         using var identified = new SlowIdentity();
-        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(), s => s.AddSingleton<IUserIdProvider>(identified));
+        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityConnections(); }, s =>
+        {
+            s.AddSingleton<IUserIdProvider>(identified);
+            IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());
+        });
         var page = server.Connect<ITestContract>("ada", b => b.UseRetryPolicy(Retry), o => o.Transports = transport);
         var states = new ConcurrentQueue<HubConnectionState>();
         page.OnStateChanged(states.Enqueue);
         var start = page.StartAsync();
         await Eventually.TrueAsync(() => identified.Count == 1);
 
-        await server.Services.GetRequiredService<IProximityConnections>().DisconnectUserAsync("ada");
+        await DisconnectAsync(server, "ada");
         identified.Release();
 
         // Cut, then back for good: its new request began after the call.
@@ -136,10 +145,11 @@ public class DisconnectUserTests
     [Fact]
     public async Task A_typescript_page_comes_back()
     {
-        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityConnections(); },
+            s => IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint()));
         await using var node = await NodeClient.StartAsync(server.Url);
 
-        await server.Services.GetRequiredService<IProximityConnections>().DisconnectUserAsync("node").WaitAsync(TimeSpan.FromSeconds(5));
+        await DisconnectAsync(server, "node").WaitAsync(TimeSpan.FromSeconds(5));
 
         await Eventually.TrueAsync(() => node.States.Length == 4);
         Assert.Equal(["Connecting", "Connected", "Reconnecting", "Connected"], node.States);
@@ -148,16 +158,13 @@ public class DisconnectUserTests
         await Eventually.TrueAsync(() => node.Received.Length == 1);
     }
 
-    [Fact]
-    public async Task A_hub_method_can_cut_its_own_caller_and_an_unknown_user_is_not_an_error()
+    /// <summary>Asked by the program of the hub, to itself.</summary>
+    private static async Task DisconnectAsync(TestServer server, string user)
     {
-        await using var server = await TestServer.StartAsync(e => e.MapProximity<LeavingHub, ITestContract>());
-        await server.Services.GetRequiredService<IProximityConnections>().DisconnectUserAsync("nobody").WaitAsync(TimeSpan.FromSeconds(5));
-        var page = await server.ConnectAsync<ITestContract>("ada");
-
-        await Assert.ThrowsAnyAsync<Exception>(() => page.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("leave")).WaitAsync(TimeSpan.FromSeconds(5)));
-
-        await Eventually.TrueAsync(() => LeavingHub.Left);
+        var connections = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityConnections>();
+        await connections.StartAsync();
+        await connections.Notifier.ToUsers(user).NotifyAndWaitAsync(c => c.Disconnect());
+        await connections.StopAsync();
     }
 
     public interface IOtherContract { void Tell(string text); }
@@ -167,17 +174,6 @@ public class DisconnectUserTests
     {
         public override Task OnConnectedAsync() => Task.CompletedTask;
         public override Task OnDisconnectedAsync(Exception? exception) => Task.CompletedTask;
-    }
-
-    public class LeavingHub(IProximityConnections connections) : ProximityHub<ITestContract>
-    {
-        public static volatile bool Left;
-
-        public override async Task Interact(ProximityHubRequest request, object[] metaArgs)
-        {
-            await connections.DisconnectUserAsync(Context.UserIdentifier!);
-            Left = true;
-        }
     }
 
     /// <summary>The identity is already read when the server is held.</summary>
@@ -190,9 +186,11 @@ public class DisconnectUserTests
 
         public string? GetUserId(HubConnectionContext connection)
         {
+            string? name = connection.GetHttpContext()!.Request.Headers["username"];
+            if (name == null) return null; // the program of the hub
             Interlocked.Increment(ref _count);
             _gate.Wait(TimeSpan.FromSeconds(10));
-            return connection.GetHttpContext()!.Request.Headers["username"];
+            return name;
         }
 
         public void Release() => _gate.Set();

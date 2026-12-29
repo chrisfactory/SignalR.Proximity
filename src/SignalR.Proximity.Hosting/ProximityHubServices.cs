@@ -10,6 +10,8 @@ namespace SignalR.Proximity.Hosting
     internal interface IProximityHub
     {
         IServiceProvider? Services { get; set; }
+
+        string Contract { get; }
     }
 
     internal sealed class ProximityHubServices : IHubFilter
@@ -28,8 +30,9 @@ namespace SignalR.Proximity.Hosting
         // Here rather than in ProximityHub: a hub of the application may not call the base method.
         public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
         {
-            if (context.Hub is IProximityHub)
-                _registry.Opened(context.Context);
+            // The connections to the hub that cuts are not cut: they see what it does.
+            if (context.Hub is IProximityHub hub and not ConnectionsHub)
+                _registry.Opened(context.Context, hub.Contract);
             try
             {
                 await next(context);

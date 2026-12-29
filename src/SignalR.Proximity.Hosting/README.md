@@ -19,13 +19,12 @@ app.MapProximity<IChat>(p => p
    .RequireAuthorization();
 ```
 
-A connection outlives the session that opened it. After a sign-out, or to block an account, cut the ones of the user with `IProximityConnections`:
+A connection outlives the session that opened it. To cut the connections of a user, of a group or of everyone, map the hub of `IProximityConnections`, a contract like the others:
 ```csharp
-app.MapGet("/logout", async (HttpContext http, IProximityConnections connections) =>
-{
-    await http.SignOutAsync();
-    await connections.DisconnectUserAsync(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-});
+app.MapProximityConnections().RequireAuthorization("CanDisconnect");
+```
+```csharp
+await connections.Notifier.ToUsers("ada").NotifyAndWaitAsync(c => c.Disconnect());
 ```
 
 The program that hosts the hub can send and receive too, without going through the network:

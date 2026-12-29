@@ -139,19 +139,35 @@ app.MapProximity<IMyNotificationContract>(p => p
 ```
 When one group of a `JoinGroupsAsync` call is refused, none is joined and the call fails with a `HubException`.
 
-### Ending the connections of a user
-A connection keeps the identity it had when it was opened, even after a sign-out. Cut the connections of the user when a session ends, or when an account is blocked:
+### Disconnecting
+A connection keeps the identity it had when it was opened, even after a sign-out. `IProximityConnections` is a contract like the others, about the connections themselves: its hub does what it is asked instead of passing it on. Map it, and choose who may use it with the authorization of ASP.NET Core:
 ```csharp
-app.MapGet("/logout", async (HttpContext http, IProximityConnections connections) =>
-{
-    await http.SignOutAsync();
-    await connections.DisconnectUserAsync(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-});
+builder.Services.AddAuthorization(o => o.AddPolicy("CanDisconnect", p => p.RequireRole("admin")));
+...
+app.MapProximityConnections().RequireAuthorization("CanDisconnect");
 ```
-The name is the one given by the `IUserIdProvider` of the application. All the contracts are concerned; the local connections of the program are not.
+Any participant that it accepts, .NET or TypeScript, targets users, groups or everyone, on all the contracts or on some of them:
+```csharp
+var connections = endPoint.Connect<IProximityConnections>();
+await connections.StartAsync();
+await connections.Notifier.ToUsers("ada").NotifyAndWaitAsync(c => c.Disconnect());                              // ends once it is done
+await connections.Notifier.ToGroups("red").NotifyAndWaitAsync(c => c.Disconnect(ContractName.Of<IChat>()));
+```
+It can also follow what happens, whoever asked for it:
+```csharp
+connections.Client.Attach(new Watcher());
 
-- **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance, before calling `DisconnectUserAsync`.
-- **Only the server that receives the call cuts its connections.** With several servers, each one has to be told.
+class Watcher : IProximityConnections
+{
+    public void Disconnected(string[] users, int count) { /* it is done */ }
+}
+```
+- **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then: sign out first, or change the rights first. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance.
+- **Whoever is accepted by this hub can disconnect anybody**, and sees who is disconnected. Without an authorization on it, only the program of the hub can use it.
+- **The connections to this hub are never cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are never cut either.
+- **Only this server is concerned.** With several servers, each one has to be told.
+- A group is the one joined with `JoinGroupsAsync`. A server that stops does not need any of this: SignalR closes its connections, and the clients come back once it restarts, as long as their retry policy lasts.
+- What is sent to a user who is disconnected is lost, and it is not an error. The work being done for them goes on.
 
 ## Where the hub is
 The code that uses a contract does not know where the hub is. Only the registration changes:
