@@ -3,8 +3,8 @@ name: publish-nuget
 # No key is stored: nuget.org and npm trust this workflow, by its file name (trusted publishing).
 # A release publishes. Started by hand, the workflow does everything except publishing.
 on:
-  release:
-    types: [published]
+  push:
+    branches: [ci/release-dry-run]
   workflow_dispatch:
     inputs:
       version:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: ${{ github.event.release.tag_name || inputs.version }}
+  VERSION: ${{ '11.0.0' }}
 
 jobs:
   test:
