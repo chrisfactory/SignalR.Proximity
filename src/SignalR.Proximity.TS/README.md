@@ -7,7 +7,7 @@ A strongly-typed SignalR client for the `SignalR.Proximity` ecosystem. This libr
 *   **Strong Typing**: Use TypeScript interfaces to define your communication contracts.
 *   **Dynamic Proxies**: Send messages using method calls on proxy objects (`proxy.Send(...)`), similar to the .NET client.
 *   **Scope Support**: Target specific users, groups, or clients (`Notify.All`, `Notify.Others`, `Notify.Users`, etc.).
-*   **.NET Interoperability**: Full support for mapping .NET method signatures (`Void Send(System.String)`), ensuring compatibility with existing WPF/Console clients.
+*   **.NET Interoperability**: Full support for mapping .NET method signatures (`Void Send(System.String)`), generated for you.
 *   **Reconnection**: Built-in support for automatic reconnection.
 
 ## Installation
@@ -119,4 +119,6 @@ connection.attachClient(new SchoolHandler(), schoolSignatures);
 
 ## Why Signature Maps?
 
-`SignalR.Proximity` uses the full string representation of the .NET method signature (e.g., `Void Send(System.String, System.String)`) as the event key. Since TypeScript interfaces don't exist at runtime, you must explicitly provide this mapping so the client knows which event string to specific for `Send`. The **Contract Generator** automates this by exporting a `Signatures` constant for each contract.
+`SignalR.Proximity` uses the .NET method signature (e.g., `Send(System.String,System.String)`) as the event key. Since TypeScript interfaces don't exist at runtime, you must explicitly provide this mapping so the client knows which event string to specific for `Send`. The **Contract Generator** automates this by exporting a `Signatures` constant for each contract.
+
+An overloaded method has one signature per overload; when sending, the overload is chosen from the number of arguments.

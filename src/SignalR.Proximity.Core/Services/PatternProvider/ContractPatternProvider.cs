@@ -40,7 +40,7 @@ namespace SignalR.Proximity
             if (_configs.PatternBase != null && !string.IsNullOrEmpty(_configs.PatternBase)) 
                 basePattern = _configs.PatternBase.StartsWith("/") ? _configs.PatternBase : $"/{_configs.PatternBase}";
              
-            return $"{basePattern}/{contractType.FullName}{urlPostFixPath}".ToLower();
+            return $"{basePattern}/{contractType.FullName}{urlPostFixPath}".ToLowerInvariant();
         }
     }
 }

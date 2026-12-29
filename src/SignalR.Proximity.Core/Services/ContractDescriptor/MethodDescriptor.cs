@@ -40,14 +40,8 @@ namespace SignalR.Proximity
         /// </summary>
         /// <param name="mi">The method info.</param>
         /// <returns>The unique key string.</returns>
-        public static string GetMethodKey(MethodInfo mi)
-        {
-            MethodInfo miDefinition = mi;
-            if (mi.IsGenericMethod)
-                miDefinition = mi.GetGenericMethodDefinition();
+        public static string GetMethodKey(MethodInfo mi) => ReflectedNames.Method(mi);
 
-            return miDefinition.ToString() ?? String.Empty;
-        }
         // Asynchronous so that the sender does not outlive the call.
 #pragma warning disable CS1998
         internal async Task ReceiveAsync(object?[] arg1)

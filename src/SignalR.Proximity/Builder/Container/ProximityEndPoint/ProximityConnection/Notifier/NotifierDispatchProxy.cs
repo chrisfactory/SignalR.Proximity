@@ -26,7 +26,7 @@ namespace SignalR.Proximity
             if (targetMethod == null)
                 return null;
 
-            var methodKey = targetMethod.ToString()??string.Empty;
+            var methodKey = MethodDescriptor.GetMethodKey(targetMethod);
             if (targetMethod.IsGenericMethod)
                 throw new InvalidOperationException($"{methodKey} ne peut être generique");
             if (targetMethod.ReturnType != typeof(void))

@@ -1,4 +1,5 @@
 import * as signalR from "@microsoft/signalr";
+import { SignatureMap } from "./signatures";
 export declare class ProximityConnection {
     private _connection;
     constructor(connection: signalR.HubConnection);
@@ -17,14 +18,14 @@ export declare class ProximityConnection {
      * @param scope Optional scope definition (defaults to Notify.All)
      * @returns A proxy of type TContract
      */
-    createNotifier<TContract extends object>(signatureMap?: Record<string, string>, scope?: ScopeDefinition): TContract;
+    createNotifier<TContract extends object>(signatureMap?: SignatureMap, scope?: ScopeDefinition): TContract;
     /**
      * Attaches a client implementation to receive notifications from the server.
      * The implementation's methods will be registered as handlers for SignalR messages.
      * @param instance An object implementing TContract
      * @param signatureMap Optional map of method names to their .NET signatures
      */
-    attachClient<TContract extends object>(instance: TContract, signatureMap?: Record<string, string>): void;
+    attachClient<TContract extends object>(instance: TContract, signatureMap?: SignatureMap): void;
     /**
      * Access to the underlying HubConnection.
      */

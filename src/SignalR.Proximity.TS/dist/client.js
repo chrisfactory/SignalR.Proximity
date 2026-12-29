@@ -1,3 +1,4 @@
+import { keyFor, keysOf } from "./signatures";
 export class ProximityConnection {
     constructor(connection) {
         this._connection = connection;
@@ -26,12 +27,12 @@ export class ProximityConnection {
         const finalScope = scope || { Request: "Notify.All" };
         return new Proxy({}, {
             get: (target, prop) => {
-                if (typeof prop === "string") {
-                    return (...args) => {
-                        const methodKey = signatureMap?.[prop] || prop;
+                // Other names, such as the "then" looked up by await, are not calls on the contract.
+                if (typeof prop === "string" && (signatureMap ? hasOwn(signatureMap, prop) : prop !== "then")) {
+                    return async (...args) => {
                         const request = {
                             Scope: finalScope,
-                            Argument: methodKey,
+                            Argument: signatureMap ? keyFor(prop, signatureMap[prop], args.length) : prop,
                             Arguments: null
                         };
                         return connection.invoke("Interact", request, args);
@@ -48,17 +49,13 @@ export class ProximityConnection {
      * @param signatureMap Optional map of method names to their .NET signatures
      */
     attachClient(instance, signatureMap) {
-        const proto = Object.getPrototypeOf(instance);
-        const methodNames = Object.getOwnPropertyNames(proto)
-            .filter(prop => prop !== "constructor" && typeof instance[prop] === "function");
-        // Also check if it's a plain object
-        const ownProps = Object.getOwnPropertyNames(instance)
-            .filter(prop => typeof instance[prop] === "function");
-        const allMethods = new Set([...methodNames, ...ownProps]);
-        for (const method of allMethods) {
-            const handler = instance[method].bind(instance);
-            const methodKey = signatureMap?.[method] || method;
-            this._connection.on(methodKey, handler);
+        for (const method of signatureMap ? Object.keys(signatureMap) : methodNames(instance)) {
+            const handler = instance[method];
+            if (typeof handler !== "function")
+                continue;
+            for (const key of signatureMap ? keysOf(signatureMap[method]) : [method]) {
+                this._connection.on(key, handler.bind(instance));
+            }
         }
     }
     /**
@@ -67,4 +64,18 @@ export class ProximityConnection {
     get hubConnection() {
         return this._connection;
     }
+}
+function hasOwn(target, name) {
+    return Object.prototype.hasOwnProperty.call(target, name);
+}
+/** The methods of an object and of its classes, without those every object has. */
+function methodNames(instance) {
+    const names = new Set();
+    for (let level = instance; level && level !== Object.prototype; level = Object.getPrototypeOf(level)) {
+        for (const name of Object.getOwnPropertyNames(level)) {
+            if (name !== "constructor" && typeof instance[name] === "function")
+                names.add(name);
+        }
+    }
+    return names;
 }

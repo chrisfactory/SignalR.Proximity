@@ -23,7 +23,7 @@ export interface ISchoolContract {
 
 export const schoolContractSignatures = {
     Send: "Void Send(System.String, System.String)",
-    OnWorkflowProgess: "Void OnWorkflowProgess(Sample.SignalR.Proximity.Toaster.WorkflowProgess)"
+    OnWorkflowProgess: "Void OnWorkflowProgess(Sample.SignalR.Proximity.Toaster.WorkflowProgess)",
 };
 
 export const schoolContractPath = "sample.signalr.proximity.toaster.ischoolcontract";

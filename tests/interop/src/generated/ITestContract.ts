@@ -4,11 +4,20 @@
 export interface ITestContract {
     Text(value: string): void;
     TwoTexts(first: string, second: string): void;
+    Numbers(count: number, done: boolean, ratio: number): void;
+    Lists(names: string[], values: number[], optional: number | null): void;
+    Over(value: string): void;
+    Over(value: string, count: number): void;
+    Inherited(value: string): void;
 }
 
 export const testContractSignatures = {
     Text: "Void Text(System.String)",
-    TwoTexts: "Void TwoTexts(System.String, System.String)"
+    TwoTexts: "Void TwoTexts(System.String, System.String)",
+    Numbers: "Void Numbers(Int32, Boolean, Double)",
+    Lists: "Void Lists(System.Collections.Generic.List`1[System.String], Int32[], System.Nullable`1[System.Int32])",
+    Over: [{ key: "Void Over(System.String)", args: 1 }, { key: "Void Over(System.String, Int32)", args: 2 }],
+    Inherited: "Void Inherited(System.String)",
 };
 
 export const testContractPath = "proximity.tests.contracts.itestcontract";

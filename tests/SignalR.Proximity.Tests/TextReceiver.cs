@@ -2,6 +2,7 @@ using Proximity.Tests.Contracts;
 
 namespace SignalR.Proximity.Tests;
 
+/// <summary>Writes down every call as text.</summary>
 internal class TextReceiver(Func<string, string>? read = null) : ITestContract
 {
     private readonly List<string> _received = [];
@@ -15,4 +16,9 @@ internal class TextReceiver(Func<string, string>? read = null) : ITestContract
     }
 
     public void TwoTexts(string first, string second) => Text($"{first}|{second}");
+    public void Numbers(int count, bool done, double ratio) => Text(FormattableString.Invariant($"Numbers {count} {done} {ratio}"));
+    public void Lists(List<string> names, int[] values, int? optional) => Text($"Lists {string.Join(",", names)} {string.Join(",", values)} {optional?.ToString() ?? "null"}");
+    public void Over(string value) => Text($"Over {value}");
+    public void Over(string value, int count) => Text($"Over {value} {count}");
+    public void Inherited(string value) => Text($"Inherited {value}");
 }
