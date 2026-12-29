@@ -37,6 +37,30 @@ public class SampleClass : IMyNotificationContract
   }
 }
 ```
+## Server: who may speak
+```csharp
+builder.Services.AddSignalR();
+builder.Services.AddProximity();
+...
+app.MapProximity<IMyNotificationContract>();
+```
+A contract is used in one of two modes:
+
+| Mode | How | Consequence |
+|---|---|---|
+| **Between clients** (default) | `MapProximity<T>()` | Any connected client may call any method of the contract on any user, group or connection. Receivers cannot tell a client from the server: do not trust such a message. |
+| **Receive only** | `MapProximity<T>(p => p.ReceiveOnly())` | A client that notifies is refused with a `HubException`. |
+
+Prefer *receive only* as soon as the server is the only source. An application server connected as a client is recognized by its authenticated identity: `ReceiveOnly(except: c => c.User?.IsInRole("server") == true)`.
+
+In both modes a client may join any group whose name it knows, and then receives its messages. Restrict it with a policy, evaluated on the server:
+```csharp
+app.MapProximity<IMyNotificationContract>(p => p
+        .UseGroupPolicy(r => r.User?.IsInRole(r.Group) == true))
+   .RequireAuthorization();
+```
+When one group of a `JoinGroupsAsync` call is refused, none is joined and the call fails with a `HubException`.
+
 Go to [samples](https://github.com/chrisfactory/SignalR.Proximity/tree/master/sample) for more details..
 ## Contributing
 Working progress..

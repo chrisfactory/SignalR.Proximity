@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Proximity.Tests.Contracts;
+using SignalR.Proximity.Hosting;
 
 namespace SignalR.Proximity.Tests;
 
