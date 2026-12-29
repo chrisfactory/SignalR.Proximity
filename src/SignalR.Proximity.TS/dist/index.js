@@ -1,2 +1,2 @@
 export { ProximityEndPoint } from "./endPoint.js";
-export { connectionsContract } from "./connections.js";
+export { managementContract, monitoringContract } from "./connections.js";

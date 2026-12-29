@@ -1,7 +1,7 @@
 namespace SignalR.Proximity
 {
     /// <summary>
-    /// Names a contract, for the methods that take contracts, such as <see cref="IProximityConnections.Disconnect(string[])"/>.
+    /// Names a contract, for the methods that take contracts, such as <see cref="IProximityManagement.Disconnect(string[])"/>.
     /// </summary>
     public static class ContractName
     {

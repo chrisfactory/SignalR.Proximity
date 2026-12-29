@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace SignalR.Proximity
 {
     /// <summary>
-    /// A connection of a client to a hub, as <see cref="IProximityConnections"/> describes it.
+    /// A connection of a client to a hub, as <see cref="IProximityMonitoring"/> describes it.
     /// </summary>
     /// <remarks>The hub writes it itself: the names are fixed here, whatever the JSON options of SignalR are.</remarks>
     public sealed class ProximityConnectionInfo

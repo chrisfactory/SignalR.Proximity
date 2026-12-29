@@ -36,11 +36,17 @@ namespace SignalR.Proximity.Hosting
                 : ProximityHubOptions.Closed;
         }
 
+        public bool IsMapped(Type hub)
+        {
+            lock (_hubs)
+                return _hubs.Exists(h => h.Hub == hub);
+        }
+
         /// <summary>The contracts whose connections can be cut.</summary>
         public HashSet<string> GetContracts()
         {
             lock (_hubs)
-                return _hubs.Where(h => h.Hub != typeof(ConnectionsHub)).Select(h => ContractName.Of(h.Contract)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                return _hubs.Where(h => !typeof(IAboutConnectionsHub).IsAssignableFrom(h.Hub)).Select(h => ContractName.Of(h.Contract)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         private static ConnectionHandler CreateHandler<THub>(IServiceProvider services) where THub : Hub

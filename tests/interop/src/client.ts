@@ -1,6 +1,6 @@
 // Driven by NodeClient.cs: commands arrive on stdin, events leave on stdout, one JSON object per line.
 import { createInterface } from "node:readline";
-import { connectionsContract, ProximityEndPoint, type ProximityConnection, type ProximityConnections } from "@signalr-proximity/client";
+import { managementContract, monitoringContract, ProximityEndPoint } from "@signalr-proximity/client";
 import { testContract, type ITestContract, type Step } from "./generated/ITestContract";
 
 const emit = (event: string, data: object = {}) => console.log(JSON.stringify({ event, ...data }));
@@ -36,18 +36,14 @@ connection.onConnected(() => emit("unwanted"))();
 
 const notifier = connection.notifier.toAll();
 const step: Step = { fullName: "read", state: "InProgress", note: null, total: 3, day: "2026-12-29" };
-let connections: ProximityConnection<ProximityConnections> | undefined;
-const connectConnections = async () => {
-    const opened = endPoint.connect(connectionsContract);
-    opened.client.attach({
-        Disconnect: () => { },
-        List: () => { },
-        Listed: connections => emit("listed", { connections }),
-        Disconnected: connections => emit("disconnected", { connections }),
-    });
-    await opened.start();
-    return opened;
-};
+const monitoring = endPoint.connect(monitoringContract);
+monitoring.client.attach({
+    List: () => { },
+    Listed: connections => emit("listed", { connections }),
+    Connected: connection => emit("arrived", { connection }),
+    Disconnected: (connection, requested) => emit("left", { connection, requested }),
+});
+const management = endPoint.connect(managementContract);
 // Nobody awaits these.
 const forget = (text: string) => { notifier.Text(text); };
 const commands: Record<string, (...args: any[]) => unknown> = {
@@ -67,14 +63,12 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     forgetGroups: () => { connection.client.joinGroups("a"); },
     join: (...groups: string[]) => connection.client.joinGroups(...groups),
     quit: (...groups: string[]) => connection.client.quitGroups(...groups),
+    monitor: () => monitoring.start(),
+    list: (user: string) => monitoring.notifier.toUsers(user).List(),
     disconnect: async (user: string, contracts?: string[]) => {
-        connections ??= await connectConnections();
-        const target = connections.notifier.toUsers(user);
+        await management.start();
+        const target = management.notifier.toUsers(user);
         await (contracts ? target.Disconnect(contracts) : target.Disconnect());
-    },
-    list: async (user: string) => {
-        connections ??= await connectConnections();
-        await connections.notifier.toUsers(user).List();
     },
     start: () => connection.start(),
     connectionId: () => connection.connectionId,
@@ -108,6 +102,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         emit("done", { id, error: String(error) });
     }
 }
-await connections?.stop();
+await monitoring.stop();
+await management.stop();
 await connection.stop();
 process.exit(0);

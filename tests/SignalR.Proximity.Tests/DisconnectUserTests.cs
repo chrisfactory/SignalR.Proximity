@@ -28,12 +28,12 @@ public class DisconnectUserTests
             e.MapGet("/logout", async (HttpContext http, IProximityEndPoint endPoint) =>
             {
                 await http.SignOutAsync();
-                var connections = endPoint.Connect<IProximityConnections>();
+                var connections = endPoint.Connect<IProximityManagement>();
                 await connections.StartAsync();
                 await connections.Notifier.ToUsers(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!).NotifyAndWaitAsync(c => c.Disconnect());
                 await connections.StopAsync();
             });
-            e.MapProximityConnections();
+            e.MapProximityManagement();
             e.MapProximity<ITestContract>(p => p.ReceiveOnly()).RequireAuthorization();
         }, s =>
         {
@@ -80,7 +80,7 @@ public class DisconnectUserTests
         {
             e.MapProximity<ITestContract>();
             e.MapProximity<CarelessHub, IOtherContract>();
-            e.MapProximityConnections();
+            e.MapProximityManagement();
         }, s => IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint()));
         // The program itself, under the name of the user.
         var program = server.Services.GetRequiredService<IProximityEndPoint>().Connect<ITestContract>(o => o.Headers["username"] = "ada");
@@ -120,7 +120,7 @@ public class DisconnectUserTests
     public async Task A_connection_being_opened_does_not_escape(HttpTransportType transport)
     {
         using var identified = new SlowIdentity();
-        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityConnections(); }, s =>
+        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityManagement(); }, s =>
         {
             s.AddSingleton<IUserIdProvider>(identified);
             IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());
@@ -145,7 +145,7 @@ public class DisconnectUserTests
     [Fact]
     public async Task A_typescript_page_comes_back()
     {
-        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityConnections(); },
+        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityManagement(); },
             s => IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint()));
         await using var node = await NodeClient.StartAsync(server.Url);
 
@@ -161,7 +161,7 @@ public class DisconnectUserTests
     /// <summary>Asked by the program of the hub, to itself.</summary>
     private static async Task DisconnectAsync(TestServer server, string user)
     {
-        var connections = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityConnections>();
+        var connections = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityManagement>();
         await connections.StartAsync();
         await connections.Notifier.ToUsers(user).NotifyAndWaitAsync(c => c.Disconnect());
         await connections.StopAsync();

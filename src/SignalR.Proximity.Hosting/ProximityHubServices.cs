@@ -30,8 +30,8 @@ namespace SignalR.Proximity.Hosting
         // Here rather than in ProximityHub: a hub of the application may not call the base method.
         public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
         {
-            // The connections to the hub that cuts are not cut: they see what it does.
-            if (context.Hub is IProximityHub hub and not ConnectionsHub)
+            // Those who monitor and manage are neither shown nor cut.
+            if (context.Hub is IProximityHub hub and not IAboutConnectionsHub)
                 _registry.Opened(context.Context, hub.Contract);
             try
             {

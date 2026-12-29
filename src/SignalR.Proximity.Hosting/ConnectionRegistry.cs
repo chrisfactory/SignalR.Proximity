@@ -34,7 +34,10 @@ namespace SignalR.Proximity.Hosting
         private readonly object _lock = new object();
         private readonly Dictionary<string, Connection> _connections = new Dictionary<string, Connection>();
         private readonly Dictionary<CutScope, Cut> _cuts = new Dictionary<CutScope, Cut>();
+        private readonly MonitoringFeed _feed;
         private long _lastCut;
+
+        public ConnectionRegistry(MonitoringFeed feed) => _feed = feed;
 
         /// <summary>A request arrives, and nothing has identified it yet.</summary>
         public void Began(HttpContext request)
@@ -53,6 +56,8 @@ namespace SignalR.Proximity.Hosting
             {
                 if (!_connections.TryAdd(context.ConnectionId, connection))
                     return;
+                // Under the lock, as whatever tells the connections: those who monitor receive it in this order.
+                _feed.Connected(connection.Describe);
                 if (!IsCut(connection, context.GetHttpContext()))
                     return;
             }
@@ -63,7 +68,8 @@ namespace SignalR.Proximity.Hosting
         {
             Connection? connection;
             lock (_lock)
-                _connections.Remove(context.ConnectionId, out connection);
+                if (_connections.Remove(context.ConnectionId, out connection))
+                    _feed.Disconnected(connection.Describe, connection.IsCut);
             connection?.Ended.TrySetResult();
         }
 
@@ -84,29 +90,26 @@ namespace SignalR.Proximity.Hosting
         /// <summary>Cuts the connections of a target. Once it ends, they receive nothing more.</summary>
         /// <param name="target">Whose connections.</param>
         /// <param name="contracts">On which contracts, null for all.</param>
-        public async Task<ProximityConnectionInfo[]> CutAsync(CutTarget target, IReadOnlyCollection<string>? contracts)
+        public async Task CutAsync(CutTarget target, IReadOnlyCollection<string>? contracts)
         {
             Connection[] connections;
-            ProximityConnectionInfo[] description;
             lock (_lock)
             {
                 // A connection being opened is in no group yet.
                 if (target.GroupNames == null)
                     Remember(target.UserNames?.Distinct(), contracts?.Distinct(StringComparer.OrdinalIgnoreCase));
                 connections = Find(target, contracts);
-                description = Describe(connections);
             }
             foreach (var connection in connections)
                 connection.Close();
             await Task.WhenAll(connections.Select(c => c.Ended.Task));
-            return description;
         }
 
-        /// <summary>Describes the connections of a target, the oldest first.</summary>
-        public ProximityConnectionInfo[] List(CutTarget target, IReadOnlyCollection<string>? contracts)
+        /// <summary>Sends the connections of a target, the oldest first, to the one who asks.</summary>
+        public Task ListAsync(CutTarget target, IReadOnlyCollection<string>? contracts, string asker)
         {
             lock (_lock)
-                return Describe(Find(target, contracts));
+                return _feed.Listed(asker, Find(target, contracts).OrderBy(c => c.OpenedAt).Select(c => c.Describe()).ToArray());
         }
 
         private Connection[] Find(CutTarget target, IReadOnlyCollection<string>? contracts)
@@ -118,9 +121,6 @@ namespace SignalR.Proximity.Hosting
                 && (users == null || c.User != null && users.Contains(c.User))
                 && (groups == null || c.Groups.Overlaps(groups))).ToArray();
         }
-
-        private static ProximityConnectionInfo[] Describe(Connection[] connections) =>
-            connections.OrderBy(c => c.OpenedAt).Select(c => c.Describe()).ToArray();
 
         private void Remember(IEnumerable<string?>? users, IEnumerable<string?>? contracts)
         {
@@ -182,8 +182,12 @@ namespace SignalR.Proximity.Hosting
                 Transport = _context.Features.Get<IHttpTransportFeature>()?.TransportType.ToString(),
             };
 
+            /// <summary>Whether it was asked to close.</summary>
+            public bool IsCut { get; private set; }
+
             public void Close()
             {
+                IsCut = true;
                 // HubCallerContext.Abort tells the client not to come back.
                 if (_context.Features.Get<IConnectionLifetimeNotificationFeature>() is { } lifetime)
                     lifetime.RequestClose();

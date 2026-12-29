@@ -1,10 +1,17 @@
 /** The object of the contract, for `endPoint.connect`. */
-export const connectionsContract = {
-    path: "signalr.proximity.iproximityconnections",
+export const monitoringContract = {
+    path: "signalr.proximity.iproximitymonitoring",
     signatures: {
-        Disconnect: [{ key: "Void Disconnect()", args: 0 }, { key: "Void Disconnect(System.String[])", args: 1 }],
         List: [{ key: "Void List()", args: 0 }, { key: "Void List(System.String[])", args: 1 }],
         Listed: "Void Listed(SignalR.Proximity.ProximityConnectionInfo[])",
-        Disconnected: "Void Disconnected(SignalR.Proximity.ProximityConnectionInfo[])",
+        Connected: "Void Connected(SignalR.Proximity.ProximityConnectionInfo)",
+        Disconnected: "Void Disconnected(SignalR.Proximity.ProximityConnectionInfo, Boolean)",
+    },
+};
+/** The object of the contract, for `endPoint.connect`. */
+export const managementContract = {
+    path: "signalr.proximity.iproximitymanagement",
+    signatures: {
+        Disconnect: [{ key: "Void Disconnect()", args: 0 }, { key: "Void Disconnect(System.String[])", args: 1 }],
     },
 };

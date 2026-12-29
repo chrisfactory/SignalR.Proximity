@@ -60,16 +60,25 @@ await cnx.client.quitGroups("red");
 ```
 When the server refuses one group, none is joined and the call fails. After a cut, the client joins its groups again by itself: the server evaluates its policy again, and a refusal is logged. After `stop()`, or once the client has given up, `start()` starts anew: join the groups again.
 
-## Disconnecting
-When the server maps the hub of the connections and authorizes the user, `connectionsContract` is a contract like the others:
+## Monitoring and managing the connections
+When the server maps these hubs and authorizes the user, `monitoringContract` and `managementContract` are contracts like the others:
 ```typescript
-import { connectionsContract } from "@signalr-proximity/client";
+import { managementContract, monitoringContract } from "@signalr-proximity/client";
 
-const connections = endPoint.connect(connectionsContract);
-await connections.start();
-await connections.notifier.toUsers("ada").Disconnect();                       // every contract
-await connections.notifier.toUsers("ada").Disconnect([ordersContract.path]);  // only this one
-await connections.notifier.toAll().List();                                    // answered by Listed
+const monitoring = endPoint.connect(monitoringContract);
+monitoring.client.attach({
+    List: () => { },
+    Listed: connections => show(connections),
+    Connected: connection => add(connection),
+    Disconnected: (connection, requested) => remove(connection),
+});
+monitoring.onConnected(() => monitoring.notifier.toAll().List());            // again after each cut
+await monitoring.start();
+
+const management = endPoint.connect(managementContract);
+await management.start();
+await management.notifier.toUsers("ada").Disconnect();                       // every contract
+await management.notifier.toUsers("ada").Disconnect([ordersContract.path]);  // only this one
 ```
 
 ## Settings
