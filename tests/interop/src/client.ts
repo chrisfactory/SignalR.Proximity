@@ -39,7 +39,12 @@ const step: Step = { fullName: "read", state: "InProgress", note: null, total: 3
 let connections: ProximityConnection<ProximityConnections> | undefined;
 const connectConnections = async () => {
     const opened = endPoint.connect(connectionsContract);
-    opened.client.attach({ Disconnect: () => { }, Disconnected: (users, count) => emit("disconnected", { users, connections: count }) });
+    opened.client.attach({
+        Disconnect: () => { },
+        List: () => { },
+        Listed: connections => emit("listed", { connections }),
+        Disconnected: connections => emit("disconnected", { connections }),
+    });
     await opened.start();
     return opened;
 };
@@ -66,6 +71,10 @@ const commands: Record<string, (...args: any[]) => unknown> = {
         connections ??= await connectConnections();
         const target = connections.notifier.toUsers(user);
         await (contracts ? target.Disconnect(contracts) : target.Disconnect());
+    },
+    list: async (user: string) => {
+        connections ??= await connectConnections();
+        await connections.notifier.toUsers(user).List();
     },
     start: () => connection.start(),
     connectionId: () => connection.connectionId,

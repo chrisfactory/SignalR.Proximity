@@ -159,11 +159,16 @@ connections.Client.Attach(new Watcher());
 
 class Watcher : IProximityConnections
 {
-    public void Disconnected(string[] users, int count) { /* it is done */ }
+    public void Disconnected(ProximityConnectionInfo[] cut) { /* it is done */ }
+    public void Listed(ProximityConnectionInfo[] open) { /* the answer to List */ }
 }
+...
+await connections.Notifier.ToAll().NotifyAndWaitAsync(c => c.List());   // or ToUsers, ToGroups, and some contracts
 ```
+Each `ProximityConnectionInfo` gives the user, the contract, the groups, the transport, the identifier of the connection and when it was opened. Only the participant that asks for the list receives it.
+
 - **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then: sign out first, or change the rights first. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance.
-- **Whoever is accepted by this hub can disconnect anybody**, and sees who is disconnected. Without an authorization on it, only the program of the hub can use it.
+- **Whoever is accepted by this hub can disconnect anybody**, and sees who is connected. Without an authorization on it, only the program of the hub can use it.
 - **The connections to this hub are never cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are never cut either.
 - **Only this server is concerned.** With several servers, each one has to be told.
 - A group is the one joined with `JoinGroupsAsync`. A server that stops does not need any of this: SignalR closes its connections, and the clients come back once it restarts, as long as their retry policy lasts.

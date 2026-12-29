@@ -69,6 +69,7 @@ const connections = endPoint.connect(connectionsContract);
 await connections.start();
 await connections.notifier.toUsers("ada").Disconnect();                       // every contract
 await connections.notifier.toUsers("ada").Disconnect([ordersContract.path]);  // only this one
+await connections.notifier.toAll().List();                                    // answered by Listed
 ```
 
 ## Settings

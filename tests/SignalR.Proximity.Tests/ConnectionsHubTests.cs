@@ -145,8 +145,9 @@ public class ConnectionsHubTests
         await RefusedAsync("the list of contracts is empty", ada.NotifyAndWaitAsync(c => c.Disconnect([])));
         await RefusedAsync("no hub of this program serves the contract 'nothing'", ada.NotifyAndWaitAsync(c => c.Disconnect("nothing")));
         await RefusedAsync("no hub of this program serves", ada.NotifyAndWaitAsync(c => c.Disconnect(ContractName.Of<IProximityConnections>())));
-        await RefusedAsync("only Disconnect can be asked", ada.NotifyAndWaitAsync(c => c.Disconnected(["ada"], 1)));
+        await RefusedAsync("only Disconnect and List can be asked", ada.NotifyAndWaitAsync(c => c.Disconnected([])));
         await RefusedAsync("targets users, groups or everyone", admin.Notifier.ToOthers().NotifyAndWaitAsync(c => c.Disconnect()));
+        await RefusedAsync("no hub of this program serves the contract 'nothing'", ada.NotifyAndWaitAsync(c => c.List("nothing")));
         Assert.False(page.WasCut);
 
         static async Task RefusedAsync(string reason, Task request) =>
@@ -197,10 +198,16 @@ public class ConnectionsHubTests
         program.Client.Attach(follower);
         await program.StartAsync();
 
+        var first = page.Connection.ConnectionId;
         await program.Notifier.ToUsers("ada").NotifyAndWaitAsync(c => c.Disconnect(ContractName.Of<ITestContract>()));
 
         await Eventually.TrueAsync(() => page.HasComeBack && follower.Seen.Count == 1);
         Assert.Equal(["ada 1"], follower.Seen);
+        AssertDescribes(first, follower.Last.Single());
+
+        await program.Notifier.ToUsers("ada").NotifyAndWaitAsync(c => c.List());
+        await Eventually.TrueAsync(() => follower.Lists.Count == 1);
+        AssertDescribes(page.Connection.ConnectionId, follower.Lists.Single().Single());
     }
 
     [Fact]
@@ -217,7 +224,52 @@ public class ConnectionsHubTests
         await node.GetAsync("disconnect", "ada");
 
         await Eventually.TrueAsync(() => ada.HasComeBack && node.Named("disconnected").Length == 2);
-        Assert.Equal(["""["ada"] 1""", """["ada"] 2"""], node.Named("disconnected").Select(e => $"{e.GetProperty("users")} {e.GetProperty("connections")}"));
+        Assert.Equal([1, 2], node.Named("disconnected").Select(e => e.GetProperty("connections").GetArrayLength()));
+
+        await node.GetAsync("list", "ada");
+        await Eventually.TrueAsync(() => node.Named("listed").Length == 1);
+        var listed = node.Named("listed")[0].GetProperty("connections").EnumerateArray().Single(c => c.GetProperty("contract").GetString() == ContractName.Of<ITestContract>());
+        Assert.Equal(["connectionId", "user", "contract", "connectedAt", "groups", "transport"], listed.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(ada.Connection.ConnectionId, listed.GetProperty("connectionId").GetString());
+        Assert.InRange(listed.GetProperty("connectedAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task The_connections_can_be_listed()
+    {
+        await using var server = await StartAsync();
+        var (ada, other, bob) = (Open<ITestContract>(server, "ada"), Open<IOther>(server, "ada"), Open<ITestContract>(server, "bob"));
+        await ada.StartAsync();
+        await other.StartAsync();
+        await bob.StartAsync();
+        await ada.Connection.Client.JoinGroupsAsync("red", "blue");
+        var (asking, following) = (new Follower(), new Follower());
+        var admin = await server.ConnectAsync<IProximityConnections>("admin");
+        admin.Client.Attach(asking);
+        (await server.ConnectAsync<IProximityConnections>("admin")).Client.Attach(following);
+
+        await admin.Notifier.ToAll().NotifyAndWaitAsync(c => c.List());
+        await admin.Notifier.ToGroups("red").NotifyAndWaitAsync(c => c.List());
+        await admin.Notifier.ToUsers("ada").NotifyAndWaitAsync(c => c.List(ContractName.Of<IOther>()));
+
+        await Eventually.TrueAsync(() => asking.Lists.Count == 3);
+        var lists = asking.Lists.Select(l => l.Select(c => c.ConnectionId)).ToArray();
+        Assert.Equal([ada.Connection.ConnectionId, other.Connection.ConnectionId, bob.Connection.ConnectionId], lists[0]);
+        Assert.Equal([ada.Connection.ConnectionId], lists[1]);
+        Assert.Equal([other.Connection.ConnectionId], lists[2]);
+        var info = asking.Lists.First()[0];
+        AssertDescribes(ada.Connection.ConnectionId, info);
+        Assert.Equal(["blue", "red"], info.Groups);
+        // Nobody was cut, and the others are not told.
+        await Task.Delay(Eventually.Quiet);
+        Assert.False(ada.WasCut);
+        Assert.Empty(following.Lists);
+    }
+
+    private static void AssertDescribes(string? connectionId, ProximityConnectionInfo info)
+    {
+        Assert.Equal((connectionId, "ada", ContractName.Of<ITestContract>(), "WebSockets"), (info.ConnectionId, info.User, info.Contract, info.Transport));
+        Assert.InRange(info.ConnectedAt, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow);
     }
 
     public interface IOther { void Tell(string text); }
@@ -227,7 +279,17 @@ public class ConnectionsHubTests
     {
         public ConcurrentQueue<string> Seen { get; } = new();
 
-        public void Disconnected(string[] users, int connections) => Seen.Enqueue($"{string.Join(",", users.Order())} {connections}");
+        public ConcurrentQueue<ProximityConnectionInfo[]> Lists { get; } = new();
+
+        public ProximityConnectionInfo[] Last { get; private set; } = [];
+
+        public void Listed(ProximityConnectionInfo[] connections) => Lists.Enqueue(connections);
+
+        public void Disconnected(ProximityConnectionInfo[] connections)
+        {
+            Last = connections;
+            Seen.Enqueue($"{string.Join(",", connections.Select(c => c.User).OfType<string>().Distinct().Order())} {connections.Length}");
+        }
     }
 
     private sealed class Page<T>(IConnection<T> connection)

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Connections.Features;
 using Microsoft.AspNetCore.SignalR;
 using System;
 using System.Collections.Generic;
@@ -83,26 +84,43 @@ namespace SignalR.Proximity.Hosting
         /// <summary>Cuts the connections of a target. Once it ends, they receive nothing more.</summary>
         /// <param name="target">Whose connections.</param>
         /// <param name="contracts">On which contracts, null for all.</param>
-        public async Task<(string[] Users, int Count)> CutAsync(CutTarget target, IReadOnlyCollection<string>? contracts)
+        public async Task<ProximityConnectionInfo[]> CutAsync(CutTarget target, IReadOnlyCollection<string>? contracts)
         {
-            var (users, groups) = (target.UserNames?.ToHashSet(), target.GroupNames?.ToHashSet());
-            var names = contracts?.ToHashSet(StringComparer.OrdinalIgnoreCase);
             Connection[] connections;
+            ProximityConnectionInfo[] description;
             lock (_lock)
             {
                 // A connection being opened is in no group yet.
-                if (groups == null)
-                    Remember(users, names);
-                connections = _connections.Values.Where(c =>
-                    names?.Contains(c.Contract) != false
-                    && (users == null || c.User != null && users.Contains(c.User))
-                    && (groups == null || c.Groups.Overlaps(groups))).ToArray();
+                if (target.GroupNames == null)
+                    Remember(target.UserNames?.Distinct(), contracts?.Distinct(StringComparer.OrdinalIgnoreCase));
+                connections = Find(target, contracts);
+                description = Describe(connections);
             }
             foreach (var connection in connections)
                 connection.Close();
             await Task.WhenAll(connections.Select(c => c.Ended.Task));
-            return (connections.Select(c => c.User).OfType<string>().Distinct().ToArray(), connections.Length);
+            return description;
         }
+
+        /// <summary>Describes the connections of a target, the oldest first.</summary>
+        public ProximityConnectionInfo[] List(CutTarget target, IReadOnlyCollection<string>? contracts)
+        {
+            lock (_lock)
+                return Describe(Find(target, contracts));
+        }
+
+        private Connection[] Find(CutTarget target, IReadOnlyCollection<string>? contracts)
+        {
+            var (users, groups) = (target.UserNames?.ToHashSet(), target.GroupNames?.ToHashSet());
+            var names = contracts?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return _connections.Values.Where(c =>
+                names?.Contains(c.Contract) != false
+                && (users == null || c.User != null && users.Contains(c.User))
+                && (groups == null || c.Groups.Overlaps(groups))).ToArray();
+        }
+
+        private static ProximityConnectionInfo[] Describe(Connection[] connections) =>
+            connections.OrderBy(c => c.OpenedAt).Select(c => c.Describe()).ToArray();
 
         private void Remember(IEnumerable<string?>? users, IEnumerable<string?>? contracts)
         {
@@ -147,10 +165,22 @@ namespace SignalR.Proximity.Hosting
 
             public string Contract { get; }
 
+            public DateTimeOffset OpenedAt { get; } = DateTimeOffset.UtcNow;
+
             public HashSet<string> Groups { get; } = new HashSet<string>();
 
             /// <summary>Nothing more is sent.</summary>
             public TaskCompletionSource Ended { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public ProximityConnectionInfo Describe() => new ProximityConnectionInfo
+            {
+                ConnectionId = _context.ConnectionId,
+                User = User,
+                Contract = Contract,
+                ConnectedAt = OpenedAt,
+                Groups = Groups.OrderBy(g => g, StringComparer.Ordinal).ToArray(),
+                Transport = _context.Features.Get<IHttpTransportFeature>()?.TransportType.ToString(),
+            };
 
             public void Close()
             {

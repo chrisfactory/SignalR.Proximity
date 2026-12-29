@@ -6,7 +6,7 @@ namespace SignalR.Proximity
     /// </summary>
     /// <remarks>
     /// The target is made of users, of groups, or of everyone. The connections to this hub, and the local ones of its program, are never cut.
-    /// A participant that attaches an object to follow what happens only has to write <see cref="Disconnected"/>.
+    /// A participant that attaches an object to follow what happens only has to write the methods that interest it.
     /// </remarks>
     public interface IProximityConnections
     {
@@ -22,10 +22,26 @@ namespace SignalR.Proximity
         void Disconnect(params string[] contracts) { }
 
         /// <summary>
+        /// Asks the hub which connections the target has, on every contract. The answer is <see cref="Listed"/>.
+        /// </summary>
+        void List() { }
+
+        /// <summary>
+        /// Asks the hub which connections the target has, on these contracts only. The answer is <see cref="Listed"/>.
+        /// </summary>
+        /// <param name="contracts">The names given by <see cref="ContractName.Of{TContract}"/>.</param>
+        void List(params string[] contracts) { }
+
+        /// <summary>
+        /// Answers <see cref="List()"/>, only to the participant that asked.
+        /// </summary>
+        /// <param name="connections">The open connections, the oldest first.</param>
+        void Listed(ProximityConnectionInfo[] connections) { }
+
+        /// <summary>
         /// Tells every participant that connections have been cut, whoever asked for it.
         /// </summary>
-        /// <param name="users">The users who had these connections. Those without a name are not in it.</param>
-        /// <param name="connections">The number of connections.</param>
-        void Disconnected(string[] users, int connections) { }
+        /// <param name="connections">The connections, as they were.</param>
+        void Disconnected(ProximityConnectionInfo[] connections) { }
     }
 }

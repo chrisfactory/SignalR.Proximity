@@ -112,10 +112,10 @@ namespace Microsoft.AspNetCore.Builder
             return builder.InnerMapProximity<TProximityHub, TContract>(config, configureOptions);
         }
         /// <summary>
-        /// Maps the hub of <see cref="IProximityConnections"/>, which cuts the connections of users, of groups or of everyone, on the other contracts of this program.
+        /// Maps the hub of <see cref="IProximityConnections"/>, which lists and cuts the connections of users, of groups or of everyone, on the other contracts of this program.
         /// </summary>
         /// <remarks>
-        /// Whoever is accepted can disconnect anybody, and sees who is disconnected: give it an authorization of ASP.NET Core,
+        /// Whoever is accepted can disconnect anybody, and sees who is connected: give it an authorization of ASP.NET Core,
         /// as in <c>MapProximityConnections().RequireAuthorization("policy")</c>. Without one, only the local connections of this program are accepted.
         /// A connection to this hub is closed when its authentication expires.
         /// </remarks>
