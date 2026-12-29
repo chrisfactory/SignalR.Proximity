@@ -1,8 +1,7 @@
 // Driven by NodeClient.cs: commands arrive on stdin, events leave on stdout, one JSON object per line.
 import { createInterface } from "node:readline";
-import { ProximityBuilder } from "@signalr-proximity/client";
-import type { ITestContract, Step } from "./generated/ITestContract";
-import { testContractPath, testContractSignatures } from "./generated/ITestContract";
+import { ProximityEndPoint } from "@signalr-proximity/client";
+import { testContract, type ITestContract, type Step } from "./generated/ITestContract";
 
 const emit = (event: string, data: object = {}) => console.log(JSON.stringify({ event, ...data }));
 const received = (method: keyof ITestContract) => (...args: unknown[]) => emit("received", { method, args });
@@ -21,15 +20,16 @@ const handler: ITestContract = {
     Inherited: received("Inherited"),
 };
 
-const connection = new ProximityBuilder().withBaseUrl(process.argv[2]).withPath(testContractPath).withUserName("node").build();
-connection.attachClient(handler, testContractSignatures);
+const connection = new ProximityEndPoint(process.argv[2]).withUserName("node").connect(testContract);
+connection.client.attach(handler);
 
-const notifier = connection.createNotifier<ITestContract>(testContractSignatures);
+const notifier = connection.notifier.toAll();
 const step: Step = { fullName: "read", state: "InProgress", note: null, total: 3, day: "2026-12-29" };
 const commands: Record<string, (...args: any[]) => unknown> = {
     send: (method: keyof ITestContract, ...args: unknown[]) => (notifier[method] as (...a: unknown[]) => unknown)(...args),
-    attach: () => connection.attachClient(handler, testContractSignatures),
-    detach: () => connection.detachClient(handler),
+    attach: () => connection.client.attach(handler),
+    detach: () => connection.client.detach(handler),
+    attachIncomplete: () => connection.client.attach({} as ITestContract),
     sendStep: () => notifier.Move(step),
 };
 

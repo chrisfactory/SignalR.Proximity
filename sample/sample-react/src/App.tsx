@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import './App.css'
-import { ProximityBuilder, ProximityConnection } from '@signalr-proximity/client'
-import type { ScopeDefinition } from '@signalr-proximity/client'
+import { ProximityEndPoint } from '@signalr-proximity/client'
+import type { ProximityConnection, ProximityNotifier, Sender } from '@signalr-proximity/client'
+import { schoolContract } from './contracts.ISchoolContract'
 import type { ISchoolContract } from './contracts.ISchoolContract'
-import { schoolContractSignatures, schoolContractPath } from './contracts.ISchoolContract'
+import { toastNotificationsContract } from './contracts.IToastNotificationsContract'
 import type { IToastNotificationsContract, ToasterRequest } from './contracts.IToastNotificationsContract'
-import { toastNotificationsContractSignatures, toastNotificationsContractPath } from './contracts.IToastNotificationsContract'
 
 // --- Data ---
 const ALL_USERS = [
@@ -24,8 +24,8 @@ interface LogEntry {
 }
 
 function App() {
-  const [schoolConnection, setSchoolConnection] = useState<ProximityConnection | null>(null);
-  const [toastConnection, setToastConnection] = useState<ProximityConnection | null>(null);
+  const [schoolConnection, setSchoolConnection] = useState<ProximityConnection<ISchoolContract> | null>(null);
+  const [toastConnection, setToastConnection] = useState<ProximityConnection<IToastNotificationsContract> | null>(null);
 
   // UI State
   const [message, setMessage] = useState("Hello from React");
@@ -63,25 +63,15 @@ function App() {
   useEffect(() => {
     let mounted = true;
 
-    const schoolCnx = new ProximityBuilder()
-      .withBaseUrl(baseUrl)
-      .withPath(schoolContractPath)
-      .withUserName(CURRENT_USER)
-      .withAutomaticReconnect()
-      .build();
-
-    const toastCnx = new ProximityBuilder()
-      .withBaseUrl(baseUrl)
-      .withPath(toastNotificationsContractPath)
-      .withUserName(CURRENT_USER)
-      .withAutomaticReconnect()
-      .build();
+    const endPoint = new ProximityEndPoint(baseUrl).withUserName(CURRENT_USER);
+    const schoolCnx = endPoint.connect(schoolContract);
+    const toastCnx = endPoint.connect(toastNotificationsContract);
 
     const connect = async () => {
       try {
         // Attach handlers
-        schoolCnx.attachClient(new SchoolHandler(), schoolContractSignatures);
-        toastCnx.attachClient(new ToastNotificationsHandler(), toastNotificationsContractSignatures);
+        schoolCnx.client.attach(new SchoolHandler());
+        toastCnx.client.attach(new ToastNotificationsHandler());
 
         await schoolCnx.start();
         if (mounted) {
@@ -111,11 +101,10 @@ function App() {
   }, []);
 
   // --- Actions ---
-  const send = async (scope: ScopeDefinition, suffixDesc: string) => {
+  const send = async (target: (notifier: ProximityNotifier<ISchoolContract>) => Sender<ISchoolContract>, suffixDesc: string) => {
     if (!schoolConnection) return;
     try {
-      const proxy = schoolConnection.createNotifier<ISchoolContract>(schoolContractSignatures, scope);
-      await proxy.Send(`${message} (${suffixDesc})`, CURRENT_USER);
+      await target(schoolConnection.notifier).Send(`${message} (${suffixDesc})`, CURRENT_USER);
       addLog(`Sent to ${suffixDesc}`, 'info');
     } catch (e) {
       console.error("Send failed", e);
@@ -123,17 +112,17 @@ function App() {
     }
   };
 
-  const sendToAll = () => send({ Request: "Notify.All" }, "All");
-  const sendToOthers = () => send({ Request: "Notify.Others" }, "Others");
+  const sendToAll = () => send(n => n.toAll(), "All");
+  const sendToOthers = () => send(n => n.toOthers(), "Others");
 
   const sendToUsers = () => {
     if (selectedUsers.length === 0) return alert("Select at least one user");
-    send({ Request: "Notify.Users", Arguments: selectedUsers }, `Users [${selectedUsers.join(', ')}]`);
+    send(n => n.toUsers(...selectedUsers), `Users [${selectedUsers.join(', ')}]`);
   };
 
   const sendToGroups = () => {
     if (selectedGroups.length === 0) return alert("Select at least one group");
-    send({ Request: "Notify.Groups", Arguments: selectedGroups }, `Groups [${selectedGroups.join(', ')}]`);
+    send(n => n.toGroups(...selectedGroups), `Groups [${selectedGroups.join(', ')}]`);
   };
 
   // --- Toggles ---

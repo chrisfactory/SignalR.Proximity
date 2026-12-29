@@ -1,3 +1,5 @@
-export { ProximityBuilder, IProximityBuilder } from "./builder";
-export { ProximityConnection, ScopeDefinition } from "./client";
-export { SignatureMap, OverloadSignature } from "./signatures";
+export { ProximityEndPoint } from "./endPoint";
+export type { ProximityConnection } from "./connection";
+export type { ProximityClient } from "./client";
+export type { ProximityNotifier, Sender } from "./notifier";
+export type { ProximityContract, OverloadSignature } from "./contract";

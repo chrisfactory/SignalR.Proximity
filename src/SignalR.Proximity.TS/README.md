@@ -1,134 +1,51 @@
 # @signalr-proximity/client
 
-A strongly-typed SignalR client for the `SignalR.Proximity` ecosystem. This library enables seamless interoperability between TypeScript/React applications and .NET backends using the Proximity pattern (dynamic interface-based contracts).
+The TypeScript client of [SignalR.Proximity](https://github.com/chrisfactory/SignalR.Proximity#readme): a C# interface is the contract between .NET applications and web pages, without writing a hub.
 
-## Features
-
-*   **Strong Typing**: Use TypeScript interfaces to define your communication contracts.
-*   **Dynamic Proxies**: Send messages using method calls on proxy objects (`proxy.Send(...)`), similar to the .NET client.
-*   **Scope Support**: Target specific users, groups, or clients (`Notify.All`, `Notify.Others`, `Notify.Users`, etc.).
-*   **.NET Interoperability**: Full support for mapping .NET method signatures (`Void Send(System.String)`), generated for you.
-*   **Reconnection**: Built-in support for automatic reconnection.
+It is a thin layer over `@microsoft/signalr`, with the same steps as the .NET client.
 
 ## Installation
-
 ```bash
-npm install @signalr-proximity/client
+npm install @signalr-proximity/client @microsoft/signalr
 ```
 
-## Usage
+## The contract
+It is generated from C#. In the project of the contracts, install the NuGet package `SignalR.Proximity.TS.ContractGenerator` and give the contract its file:
+```csharp
+using SignalR.Proximity;
 
-### 1. Define your Contracts
-
-Create TypeScript interfaces that mirror your C# contracts.
-
-```typescript
-// Matches ISchoolContract.cs
-export interface ISchoolContract {
-    Send(message: string, from: string): void;
-}
+[ProximityTypeScriptCodeSync("../my-app/src/IOrders.ts")]
+public interface IOrders { void Changed(Guid order); }
 ```
+Each build writes the interface, the types it uses and one object, `orders`, that holds everything the client needs.
 
-### 1.1 Automate with Contract Generator (Recommended)
+## Connecting, receiving, sending
+```ts
+import { ProximityEndPoint } from "@signalr-proximity/client";
+import { orders } from "./IOrders";
 
-Instead of manually creating these files, use the `SignalR.Proximity.TS.ContractGenerator` NuGet package.
+const endPoint = new ProximityEndPoint("https://hub.example");   // once
+const cnx = endPoint.connect(orders);                            // once per contract
 
-1.  Install the package in your **Contracts** project:
-    ```
-    PM> Install-Package SignalR.Proximity.TS.ContractGenerator
-    ```
-2.  Add the `[ProximityTypeScriptCodeSync]` attribute to your interface:
-    ```csharp
-    using SignalR.Proximity;
-
-    [ProximityTypeScriptCodeSync("../../my-react-app/src/contracts.ISchoolContract.ts")]
-    public interface ISchoolContract
-    {
-        void Send(string message, string from);
-    }
-    ```
-3.  Build your .NET project. The TypeScript file (interface + signature map + path constant) will be generated automatically.
-
-### 2. Configure the Connection
-
-Use `ProximityBuilder` to setup the connection. You can use the fluent API to construct the endpoint URL and identifying information.
-
-```typescript
-import { ProximityBuilder } from '@signalr-proximity/client';
-import { schoolPath } from './contracts.ISchoolContract';
-
-const connection = new ProximityBuilder()
-    .withBaseUrl("https://localhost:5011")    // The root URL of your server
-    .withPath(schoolPath)                     // The specific hub path (often exported from your contract)
-    .withUserName("JohnDoe")                  // Adds 'username' header and query string for auth
-    .withAutomaticReconnect()
-    .build();
-
-await connection.start();
+cnx.client.attach({ Changed: order => refresh(order) });
+await cnx.start();
+await cnx.notifier.toAll().Changed(id);
+await cnx.stop();
 ```
+- The object to attach must have every method of the contract. To stop receiving, give the same object to `cnx.client.detach`.
+- A send ends once the server has processed the message. It fails when the connection is closed or the server refuses.
+- The targets are `toAll`, `toAllExcept`, `toOthers`, `toUsers`, `toGroups`, `toGroupExcept`, `toOthersInGroup` and `toClients`, as in .NET.
+- An overloaded method is chosen from the number of arguments.
 
-### 3. Usage: Sending Messages (Notifier)
-
-To send messages, create a notifier proxy. 
-**Crucial**: You must provide a "Signature Map" to match the .NET server's method keys.
-
-```typescript
-// Use generated signature maps!
-import { schoolContractSignatures } from './contracts.ISchoolContract';
-
-// Create a proxy
-const proxy = connection.createNotifier<ISchoolContract>(schoolContractSignatures);
-
-// Send a message (broadcast to All by default)
-await proxy.Send("Hello World", "John");
+## Settings
+They belong to the end point, and apply to the connections opened afterwards:
+```ts
+const endPoint = new ProximityEndPoint("https://hub.example")
+    .withAutomaticReconnect([0, 2000, 10000])                          // delays before each attempt, in milliseconds
+    .configureConnection(o => o.accessTokenFactory = () => getToken()) // the HTTP options of SignalR
+    .withUserName("JohnDoe");                                          // "username" header and query string: proves nothing
 ```
-
-#### Targeting Specific Users/Groups (Scopes)
-
-You can specify a scope when creating the notifier.
-
-```typescript
-import { ScopeDefinition } from '@signalr-proximity/client';
-
-// Send to specific users
-const userScope: ScopeDefinition = { 
-    Request: "Notify.Users", 
-    Arguments: ["UserA", "UserB"] 
-};
-
-const userProxy = connection.createNotifier<ISchoolContract>(schoolSignatures, userScope);
-await userProxy.Send("Secret Message", "John");
-
-// Other scopes: "Notify.All", "Notify.Others", "Notify.Groups", "Notify.Client"
-```
-
-### 4. Usage: Receiving Messages (Client)
-
-Implement the contract interface and attach it to the connection.
-
-```typescript
-class SchoolHandler implements ISchoolContract {
-    Send(message: string, from: string): void {
-        console.log(`Received from ${from}: ${message}`);
-    }
-}
-
-// Attach the handler
-const handler = new SchoolHandler();
-connection.attachClient(handler, schoolContractSignatures);
-```
-
-To stop receiving, detach the same object:
-
-```typescript
-connection.detachClient(handler);
-```
-
-## Why Signature Maps?
-
-`SignalR.Proximity` uses the .NET method signature (e.g., `Void Send(System.String,System.String)`) as the event key. Since TypeScript interfaces don't exist at runtime, you must explicitly provide this mapping so the client knows which event string to use for `Send`. The **Contract Generator** automates this by exporting a `Signatures` constant for each contract.
-
-An overloaded method has one signature per overload; when sending, the overload is chosen from the number of arguments.
+`cnx.hubConnection` is the connection of SignalR, for what this library does not cover.
 
 ## More
 [Documentation](https://github.com/chrisfactory/SignalR.Proximity#readme) · [Issues](https://github.com/chrisfactory/SignalR.Proximity/issues) · [Releases](https://github.com/chrisfactory/SignalR.Proximity/releases) · [Report a vulnerability](https://github.com/chrisfactory/SignalR.Proximity/security/advisories/new)

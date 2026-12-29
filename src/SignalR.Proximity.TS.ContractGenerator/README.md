@@ -12,7 +12,7 @@ public interface IChat
     void Say(string from, string text);
 }
 ```
-The file contains the interface, the types it uses, the names of the messages and the path of the hub. The build fails when a type has no translation or when the file cannot be written.
+The file contains the interface, the types it uses and one object to open the contract with: `endPoint.connect(chat)`. The build fails when a type has no translation or when the file cannot be written.
 
 To check in a CI that the committed files are up to date, without writing them:
 ```bash
