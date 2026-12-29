@@ -5,7 +5,7 @@ using SignalR.Proximity.Hosting;
 namespace SignalR.Proximity.Tests;
 
 /// <summary>Every scope reaches the expected clients, and only them.</summary>
-public class ScopeTests
+public abstract class ScopeTests(HubLocation location)
 {
     public static TheoryData<string, string> Scopes => new()
     {
@@ -26,7 +26,7 @@ public class ScopeTests
     [MemberData(nameof(Scopes))]
     public async Task Scope_reaches_only_its_targets(string scope, string expected)
     {
-        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(), location: location);
         var alice = await server.ConnectAsync<ITestContract>("alice");
         var bob = await server.ConnectAsync<ITestContract>("bob");
         var carol = await server.ConnectAsync<ITestContract>("carol");
@@ -65,7 +65,7 @@ public class ScopeTests
     [Fact]
     public async Task Leaving_a_group_stops_its_messages()
     {
-        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(), location: location);
         var alice = await server.ConnectAsync<ITestContract>();
         var receiver = new TextReceiver();
         alice.Client.Attach(receiver);
@@ -78,3 +78,7 @@ public class ScopeTests
         Assert.Empty(receiver.Received);
     }
 }
+
+public class RemoteScopeTests() : ScopeTests(HubLocation.Remote);
+
+public class LocalScopeTests() : ScopeTests(HubLocation.Local);

@@ -11,8 +11,11 @@ namespace SignalR.Proximity.Hosting
     internal class ProximityHubBuilder<TProximityHub, TContract> : IProximityHubBuilder<TProximityHub, TContract>
          where TProximityHub : ProximityHub<TContract>
     {
-        public ProximityHubBuilder()
+        private readonly ProximityHubRegistry _registry;
+
+        public ProximityHubBuilder(ProximityHubRegistry registry)
         {
+            _registry = registry;
             Services = ServiceCollectionFactory.Create();
             Services.AddSingleton<Action<HttpConnectionDispatcherOptions>>((e)=>{ });
             Services.AddOptions<ProximityConfigurationCore>(); 
@@ -31,6 +34,7 @@ namespace SignalR.Proximity.Hosting
             var patternProvider = provider.GetRequiredService<IPatternProvider>();
             var pattern = patternProvider.GetPattern();
             var options = provider.GetRequiredService<IOptions<ProximityHubOptions>>().Value;
+            _registry.Add<TProximityHub, TContract>(pattern, options);
             return endPointBuilder.MapHub<TProximityHub>(pattern, httpOptions).WithMetadata(options);
         }
     }

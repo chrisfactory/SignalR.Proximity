@@ -41,6 +41,7 @@ namespace SignalR.Proximity
         private readonly IPatternProvider _urlProvider;
         private readonly Action<HttpConnectionOptions> _configureHttpConnection;
         private readonly Action<IHubConnectionBuilder>? _customConfigHub;
+        private readonly IConnectionTransport? _transport;
         public HubConnectionBuilderConfigure(
             IServiceProvider serviceProvider,
             IOptions<ProximityEndPointConfig> configOptions,
@@ -49,6 +50,7 @@ namespace SignalR.Proximity
             Action<HttpConnectionOptions> configureHttpConnection)
         {
             _customConfigHub = serviceProvider.GetService<Action<IHubConnectionBuilder>>();
+            _transport = serviceProvider.GetService<IConnectionTransport>();
             _config = configOptions.Value;
             _retryPolicy = retryPolicy;
             _urlProvider = urlProvider;
@@ -57,10 +59,13 @@ namespace SignalR.Proximity
 
         public IHubConnectionBuilder Configure(IHubConnectionBuilder builder)
         {
-            var hubUri = GetHubUrl(_config.UrlBase, _urlProvider.GetPattern());
-            _ = builder
-                .WithAutomaticReconnect(_retryPolicy)
-                .WithUrl(hubUri, _configureHttpConnection);
+            var pattern = _urlProvider.GetPattern();
+            builder.WithAutomaticReconnect(_retryPolicy);
+            if (_transport != null)
+                _transport.Configure<TContract>(builder, pattern, _configureHttpConnection);
+            else
+                builder.WithUrl(GetHubUrl(_config.UrlBase, pattern), _configureHttpConnection);
+
             if (_customConfigHub != null)
                 _customConfigHub(builder);
             return builder;

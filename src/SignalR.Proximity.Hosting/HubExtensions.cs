@@ -18,17 +18,19 @@ namespace SignalR.Proximity
         {
             var scope = request?.Scope ?? throw Refuse("the request has no scope");
             var name = scope.Request;
+            // A participant of this very program is trusted.
+            var isLocal = hub.Context.Features.Get<LocalParticipant>() != null;
 
             if (name != null && name.StartsWith("Client.", StringComparison.Ordinal))
             {
-                await ResolveInteractClientAsync(hub, scope, options);
+                await ResolveInteractClientAsync(hub, scope, options, isLocal);
                 return;
             }
 
             var proxy = ResolveInteractWithClientsProxy(hub, scope);
             if (string.IsNullOrWhiteSpace(request.Argument))
                 throw Refuse("the request has no method");
-            if (options.NotifyPolicy?.Invoke(hub.Context) == false)
+            if (!isLocal && options.NotifyPolicy?.Invoke(hub.Context) == false)
                 throw Refuse("clients only receive on this contract");
             if (!methods.TryGetValue(request.Argument, out var method))
                 throw Refuse($"the contract has no method '{request.Argument}'");
@@ -54,13 +56,13 @@ namespace SignalR.Proximity
             _ => throw UnknownScope(scope),
         };
 
-        private static async Task ResolveInteractClientAsync(Hub hub, ScopeDefinitionBase scope, ProximityHubOptions options)
+        private static async Task ResolveInteractClientAsync(Hub hub, ScopeDefinitionBase scope, ProximityHubOptions options, bool isLocal)
         {
             switch (scope.Request)
             {
                 case "Client.Join.Groups":
                     // All or nothing: a refusal must not leave the client in part of the groups.
-                    if (options.GroupPolicy != null)
+                    if (!isLocal && options.GroupPolicy != null)
                         foreach (var group in Arguments(scope))
                             if (!await options.GroupPolicy(new ProximityGroupRequest(group, hub.Context)))
                                 throw Refuse($"the group '{group}' is not allowed");

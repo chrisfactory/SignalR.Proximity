@@ -29,7 +29,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SignalR.Proximity.Core\SignalR.Proximity.Core.csproj" />
+    <ProjectReference Include="..\SignalR.Proximity\SignalR.Proximity.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\proximity-128.png">

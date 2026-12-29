@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -13,14 +14,25 @@ using SignalR.Proximity.Hosting;
 
 namespace SignalR.Proximity.Tests;
 
-/// <summary>A real Kestrel server on a free local port, usable by .NET and Node clients.</summary>
+public enum HubLocation
+{
+    /// <summary>Clients reach a real Kestrel server, on a free port.</summary>
+    Remote,
+    /// <summary>Clients live in the program of the hub, which has no web server at all: a network connection is impossible.</summary>
+    Local,
+}
+
+/// <summary>A program that hosts hubs, and connects clients to them.</summary>
 public sealed class TestServer : IAsyncDisposable
 {
     private readonly WebApplication _app;
     private readonly ConcurrentBag<Func<Task>> _cleanup = [];
 
-    private TestServer(WebApplication app, string url)
+    private readonly HubLocation _location;
+
+    private TestServer(WebApplication app, string url, HubLocation location)
     {
+        _location = location;
         _app = app;
         Url = url;
     }
@@ -28,7 +40,7 @@ public sealed class TestServer : IAsyncDisposable
     public string Url { get; }
     public IServiceProvider Services => _app.Services;
 
-    public static async Task<TestServer> StartAsync(Action<IEndpointRouteBuilder> map, Action<IServiceCollection>? services = null)
+    public static async Task<TestServer> StartAsync(Action<IEndpointRouteBuilder> map, Action<IServiceCollection>? services = null, HubLocation location = HubLocation.Remote)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -36,31 +48,42 @@ public sealed class TestServer : IAsyncDisposable
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<IUserIdProvider, QueryUserIdProvider>();
         Hosting.IServiceCollectionExtensions.AddProximity(builder.Services);
+        if (location == HubLocation.Local)
+        {
+            builder.Services.AddSingleton<IServer, NoServer>();
+            IServiceCollectionExtensions.AddProximity(builder.Services, (_, p) => p.AddLocalEndPoint());
+        }
         services?.Invoke(builder.Services);
         var app = builder.Build();
         map(app);
         await app.StartAsync();
-        var url = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        return new TestServer(app, url);
+        var url = location == HubLocation.Local ? "" : app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        return new TestServer(app, url, location);
     }
 
-    /// <summary>Connects with the public .NET client.</summary>
+    /// <summary>Connects with the public .NET client. Only the registration of the end point depends on the location of the hub.</summary>
     public async Task<IConnection<TContract>> ConnectAsync<TContract>(string? user = null, Action<IProximityEndPointBuilder>? configure = null)
     {
+        var connection = GetEndPoint(configure).Connect<TContract>(o =>
+        {
+            if (user != null) o.Headers["username"] = user;
+        });
+        _cleanup.Add(() => connection.StopAsync());
+        Assert.True(await connection.StartAsync());
+        return connection;
+    }
+
+    private IProximityEndPoint GetEndPoint(Action<IProximityEndPointBuilder>? configure)
+    {
+        if (_location == HubLocation.Local)
+            return Services.GetRequiredService<IProximityEndPoint>();
         var services = new ServiceCollection();
         IServiceCollectionExtensions.AddProximity(services, (_, p) => p.AddEndPoint(b =>
         {
             b.UseUrlBase(Url).UseRetryPolicy([]);
             configure?.Invoke(b);
         }));
-        var provider = services.BuildServiceProvider();
-        var connection = provider.GetRequiredService<IProximityEndPoint>().Connect<TContract>(o =>
-        {
-            if (user != null) o.Headers["username"] = user;
-        });
-        Assert.True(await connection.StartAsync());
-        _cleanup.Add(() => connection.StopAsync());
-        return connection;
+        return services.BuildServiceProvider().GetRequiredService<IProximityEndPoint>();
     }
 
     /// <summary>Connects without the library, to send arbitrary requests and to see raw messages.</summary>
@@ -78,6 +101,14 @@ public sealed class TestServer : IAsyncDisposable
             await clean();
         await _app.StopAsync();
         await _app.DisposeAsync();
+    }
+
+    private sealed class NoServer : IServer
+    {
+        public IFeatureCollection Features { get; } = new FeatureCollection();
+        public Task StartAsync<TContext>(IHttpApplication<TContext> application, CancellationToken cancellationToken) where TContext : notnull => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public void Dispose() { }
     }
 
     private sealed class QueryUserIdProvider : IUserIdProvider

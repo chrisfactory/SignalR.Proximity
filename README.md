@@ -61,6 +61,30 @@ app.MapProximity<IMyNotificationContract>(p => p
 ```
 When one group of a `JoinGroupsAsync` call is refused, none is joined and the call fails with a `HubException`.
 
+## Where the hub is
+The code that uses a contract does not know where the hub is. Only the registration changes:
+```csharp
+// The hub is elsewhere: the application is a client, connected through the network.
+services.AddProximity((_, p) => p.AddEndPoint("https://hub.example"));
+
+// The hub is mapped in this very program: nothing goes through the network.
+services.AddProximity((_, p) => p.AddLocalEndPoint());
+```
+Everywhere else, the same `IProximityEndPoint`:
+```csharp
+var cnx = endPoint.Connect<IMyNotificationContract>();
+await cnx.StartAsync();                      // once the hub is mapped
+cnx.Client.Attach(this);
+await cnx.Client.JoinGroupsAsync("My groupe");
+await cnx.Notifier.ToGroups("My groupe").NotifyAsync(t => t.MyNotification("hello word"));
+```
+A local connection is a participant like the others: it has a `ConnectionId`, `ToAll` comes back to it, `ToOthers` does not, and it goes through the same serialization, so two participants never share an object. The differences:
+- it is trusted: `ReceiveOnly` and `UseGroupPolicy` do not apply to it. A remote application server gets the same rights from its identity, see above;
+- starting it on a contract that no hub serves throws at once;
+- among the HTTP options, only the headers are used.
+
+Sending is not an acknowledgement of receipt: an empty group, or a client that has left, is not an error.
+
 Go to [samples](https://github.com/chrisfactory/SignalR.Proximity/tree/master/sample) for more details..
 ## Contributing
 Working progress..
