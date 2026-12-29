@@ -126,7 +126,7 @@ connection.detachClient(handler);
 
 ## Why Signature Maps?
 
-`SignalR.Proximity` uses the .NET method signature (e.g., `Send(System.String,System.String)`) as the event key. Since TypeScript interfaces don't exist at runtime, you must explicitly provide this mapping so the client knows which event string to specific for `Send`. The **Contract Generator** automates this by exporting a `Signatures` constant for each contract.
+`SignalR.Proximity` uses the .NET method signature (e.g., `Void Send(System.String,System.String)`) as the event key. Since TypeScript interfaces don't exist at runtime, you must explicitly provide this mapping so the client knows which event string to use for `Send`. The **Contract Generator** automates this by exporting a `Signatures` constant for each contract.
 
 An overloaded method has one signature per overload; when sending, the overload is chosen from the number of arguments.
 
