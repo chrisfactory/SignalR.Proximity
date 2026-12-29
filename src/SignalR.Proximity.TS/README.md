@@ -79,6 +79,8 @@ const management = endPoint.connect(managementContract);
 await management.start();
 await management.notifier.toUsers("ada").Disconnect();                       // every contract
 await management.notifier.toUsers("ada").Disconnect([ordersContract.path]);  // only this one
+await management.notifier.toClients(connection.connectionId).Disconnect();   // only this client
+await management.notifier.toUsers("ada").DisconnectSession(session);         // only this device
 ```
 
 ## Settings

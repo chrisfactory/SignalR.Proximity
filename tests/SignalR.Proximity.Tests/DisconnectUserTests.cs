@@ -117,10 +117,12 @@ public class DisconnectUserTests
     [InlineData(HttpTransportType.WebSockets)]
     [InlineData(HttpTransportType.ServerSentEvents)]
     [InlineData(HttpTransportType.LongPolling)]
-    public async Task A_connection_being_opened_does_not_escape(HttpTransportType transport)
+    [InlineData(HttpTransportType.WebSockets, "pc")]
+    [InlineData(HttpTransportType.WebSockets, "phone")]
+    public async Task A_connection_being_opened_does_not_escape(HttpTransportType transport, string? session = null)
     {
         using var identified = new SlowIdentity();
-        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityManagement(); }, s =>
+        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityManagement(p => p.UseSession(_ => "pc")); }, s =>
         {
             s.AddSingleton<IUserIdProvider>(identified);
             IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());
@@ -131,8 +133,17 @@ public class DisconnectUserTests
         var start = page.StartAsync();
         await Eventually.TrueAsync(() => identified.Count == 1);
 
-        await DisconnectAsync(server, "ada");
+        await DisconnectAsync(server, "ada", session);
         identified.Release();
+
+        if (session == "phone")
+        {
+            // Another session of the same user.
+            Assert.True(await start);
+            await Task.Delay(Eventually.Quiet);
+            Assert.Equal(1, identified.Count);
+            return;
+        }
 
         // Cut, then back for good: its new request began after the call.
         await start;
@@ -159,11 +170,11 @@ public class DisconnectUserTests
     }
 
     /// <summary>Asked by the program of the hub, to itself.</summary>
-    private static async Task DisconnectAsync(TestServer server, string user)
+    private static async Task DisconnectAsync(TestServer server, string user, string? session = null)
     {
         var connections = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityManagement>();
         await connections.StartAsync();
-        await connections.Notifier.ToUsers(user).NotifyAndWaitAsync(c => c.Disconnect());
+        await connections.Notifier.ToUsers(user).NotifyAndWaitAsync(c => { if (session == null) c.Disconnect(); else c.DisconnectSession(session); });
         await connections.StopAsync();
     }
 

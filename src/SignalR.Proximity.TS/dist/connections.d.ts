@@ -30,13 +30,15 @@ export interface ProximityMonitoring {
 }
 /**
  * A contract like the others, to act on the connections: `connection.notifier.toUsers("ada").Disconnect()`.
- * The target is made of users, of groups, or of everyone. Its hub only accepts who the server authorizes.
+ * The target is made of users, of groups, of clients (`connectionId`), or of everyone. Its hub only accepts who the server authorizes.
  */
 export interface ProximityManagement {
     /** Cuts the connections of the target, on every contract. The clients come back by themselves, if the hub still accepts them. */
     Disconnect(): void;
     /** The same, on these contracts only: `Disconnect([ordersContract.path])`. */
     Disconnect(contracts: string[]): void;
+    /** Cuts only what the target has in this session: the other devices of the user stay connected. The server has to know the sessions, with `UseSession`. */
+    DisconnectSession(session: string): void;
 }
 /** The object of the contract, for `endPoint.connect`. */
 export declare const monitoringContract: ProximityContract<ProximityMonitoring>;

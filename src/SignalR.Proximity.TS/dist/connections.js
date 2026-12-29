@@ -13,5 +13,6 @@ export const managementContract = {
     path: "signalr.proximity.iproximitymanagement",
     signatures: {
         Disconnect: [{ key: "Void Disconnect()", args: 0 }, { key: "Void Disconnect(System.String[])", args: 1 }],
+        DisconnectSession: "Void DisconnectSession(System.String)",
     },
 };

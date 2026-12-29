@@ -28,7 +28,7 @@ public class ConnectionsHubTests
         ((IApplicationBuilder)e).UseAuthorization();
         e.MapProximity<ITestContract>();
         e.MapProximity<IOther>();
-        var (monitoring, management) = (e.MapProximityMonitoring(), e.MapProximityManagement());
+        var (monitoring, management) = (e.MapProximityMonitoring(), e.MapProximityManagement(p => p.UseSession(c => c.GetHttpContext()!.Request.Headers["session"])));
         if (!protect) return;
         monitoring.RequireAuthorization("monitor");
         management.RequireAuthorization("disconnect");
@@ -47,9 +47,9 @@ public class ConnectionsHubTests
         IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());
     });
 
-    private static Page<T> Open<T>(TestServer server, string? user)
+    private static Page<T> Open<T>(TestServer server, string? user, string? session = null)
     {
-        var connection = server.Connect<T>(user, b => b.UseRetryPolicy(Retry));
+        var connection = server.Connect<T>(user, b => b.UseRetryPolicy(Retry), o => { if (session != null) o.Headers["session"] = session; });
         var page = new Page<T>(connection);
         connection.OnStateChanged(page.States.Enqueue);
         return page;
@@ -150,6 +150,48 @@ public class ConnectionsHubTests
         await Eventually.TrueAsync(() => ada.HasComeBack);
     }
 
+    /// <summary>Several clients may have the same name.</summary>
+    [Fact]
+    public async Task Among_clients_with_the_same_name_only_the_right_one_is_cut()
+    {
+        await using var server = await StartAsync();
+        var (pc, tab, phone, bob) = (Open<ITestContract>(server, "ada", "pc"), Open<IOther>(server, "ada", "pc"), Open<ITestContract>(server, "ada", "phone"), Open<ITestContract>(server, "bob"));
+        await Task.WhenAll(pc.StartAsync(), tab.StartAsync(), phone.StartAsync(), bob.StartAsync());
+        var kept = phone.Connection.ConnectionId;
+        var admin = await server.ConnectAsync<IProximityManagement>("admin");
+
+        await admin.Notifier.ToUsers("bob").NotifyAndWaitAsync(c => c.DisconnectSession("pc"));
+        await admin.Notifier.ToUsers("ada").NotifyAndWaitAsync(c => c.DisconnectSession("pc"));
+        await Eventually.TrueAsync(() => pc.HasComeBack && tab.HasComeBack);
+        await Task.Delay(Eventually.Quiet);
+        Assert.Equal(kept, phone.Connection.ConnectionId);
+        Assert.False(bob.WasCut);
+
+        var current = pc.Connection.ConnectionId;
+        await admin.Notifier.ToClients(kept!).NotifyAndWaitAsync(c => c.Disconnect());
+        await Eventually.TrueAsync(() => phone.HasComeBack);
+        await Task.Delay(Eventually.Quiet);
+        Assert.Equal(current, pc.Connection.ConnectionId);
+        Assert.NotEqual(kept, phone.Connection.ConnectionId);
+
+        await RefusedAsync("the session is empty", admin.Notifier.ToAll().NotifyAndWaitAsync(c => c.DisconnectSession("")));
+    }
+
+    [Fact]
+    public async Task The_hub_has_to_be_told_what_a_session_is()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximityManagement(), s => IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint()));
+        var program = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityManagement>();
+        await program.StartAsync();
+        await RefusedAsync("call UseSession", program.Notifier.ToAll().NotifyAndWaitAsync(c => c.DisconnectSession("pc")));
+
+        Assert.Contains("UseSession is for MapProximityManagement()", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.UseSession(_ => null))))).Message);
+    }
+
+    private static async Task RefusedAsync(string reason, Task request) =>
+        Assert.Contains(reason, (await Assert.ThrowsAsync<HubException>(() => request)).Message);
+
     [Fact]
     public async Task A_group_or_everyone_can_be_cut()
     {
@@ -212,14 +254,14 @@ public class ConnectionsHubTests
         await RefusedAsync("the list of contracts is empty", ada.NotifyAndWaitAsync(c => c.Disconnect([])));
         await RefusedAsync("no hub of this program serves the contract 'nothing'", ada.NotifyAndWaitAsync(c => c.Disconnect("nothing")));
         await RefusedAsync("no hub of this program serves", ada.NotifyAndWaitAsync(c => c.Disconnect(ContractName.Of<IProximityManagement>())));
-        await RefusedAsync("targets users, groups or everyone", admin.Notifier.ToOthers().NotifyAndWaitAsync(c => c.Disconnect()));
+        await RefusedAsync("targets users, groups, clients or everyone", admin.Notifier.ToOthers().NotifyAndWaitAsync(c => c.Disconnect()));
         var monitoring = (await FollowAsync(server)).Connection.Notifier;
         await RefusedAsync("only List can be asked", monitoring.ToAll().NotifyAndWaitAsync(c => c.Listed([])));
         await RefusedAsync("no hub of this program serves the contract 'nothing'", monitoring.ToAll().NotifyAndWaitAsync(c => c.List("nothing")));
         Assert.False(page.WasCut);
-
-        static async Task RefusedAsync(string reason, Task request) =>
-            Assert.Contains(reason, (await Assert.ThrowsAsync<HubException>(() => request)).Message);
+        // Groups are not about the contract.
+        await admin.Client.JoinGroupsAsync("red");
+        await admin.Client.QuitGroupsAsync();
     }
 
     [Fact]
@@ -296,6 +338,11 @@ public class ConnectionsHubTests
         await Eventually.TrueAsync(() => ada.HasComeBack && node.Named("left").Length == 3 && node.Named("arrived").Length == 3);
         Assert.All(node.Named("left"), e => Assert.True(e.GetProperty("requested").GetBoolean()));
         Assert.All(node.Named("arrived"), e => Assert.Equal("ada", e.GetProperty("connection").GetProperty("user").GetString()));
+
+        var phone = Open<ITestContract>(server, "bob", "phone");
+        await phone.StartAsync();
+        await node.GetAsync("disconnectSession", "phone");
+        await Eventually.TrueAsync(() => phone.HasComeBack);
 
         await node.GetAsync("list", "ada");
         await Eventually.TrueAsync(() => node.Named("listed").Length == 1);

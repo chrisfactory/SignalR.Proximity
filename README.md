@@ -151,7 +151,7 @@ builder.Services.AddAuthorization(o =>
 app.MapProximityMonitoring().RequireAuthorization("CanMonitor");
 app.MapProximityManagement().RequireAuthorization("CanDisconnect");
 ```
-Any participant that they accept uses them, .NET or TypeScript. The target is made of users, of groups or of everyone, on all the contracts or on some of them.
+Any participant that they accept uses them, .NET or TypeScript. The target is made of users, of groups, of clients or of everyone, on all the contracts or on some of them.
 
 **To see who is connected**, `IProximityMonitoring`:
 ```csharp
@@ -176,7 +176,15 @@ await management.StartAsync();
 await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.Disconnect());                              // ends once it is done
 await management.Notifier.ToGroups("red").NotifyAndWaitAsync(m => m.Disconnect(ContractName.Of<IChat>()));
 ```
-- **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then: sign out first, or change the rights first. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance.
+Several clients may have the same name. To cut only one of them, target its `ConnectionId`; to cut one device and not the others, give its session:
+```csharp
+await management.Notifier.ToClients(connection.ConnectionId).NotifyAndWaitAsync(m => m.Disconnect());
+await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.DisconnectSession(session));
+...
+// The hub reads the session in the authenticated identity, here a claim that the application writes at each sign-in.
+app.MapProximityManagement(p => p.UseSession(c => c.User?.FindFirst("session")?.Value)).RequireAuthorization("CanDisconnect");
+```
+- **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then: sign out first, or change the rights first. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance. When a sign-out answers with a new cookie, cut after the response (`Response.OnCompleted`), or the page comes back before it has received it.
 - **What is sent to a user who is disconnected is lost**, and it is not an error. The work being done for them goes on.
 
 For both:

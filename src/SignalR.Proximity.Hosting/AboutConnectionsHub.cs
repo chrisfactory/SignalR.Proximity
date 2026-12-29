@@ -14,9 +14,24 @@ namespace SignalR.Proximity.Hosting
     {
         public ManagementHub(ConnectionRegistry connections, ProximityHubRegistry hubs) : base(connections, hubs, nameof(IProximityManagement.Disconnect)) { }
 
+        private static readonly string SessionKey = KeyOf(nameof(IProximityManagement.DisconnectSession), typeof(string));
+
         protected override string MapMethod => "MapProximityManagement";
 
         protected override Task AnswerAsync(CutTarget target, string[]? contracts) => Connections.CutAsync(target, contracts);
+
+        public override Task Interact(ProximityHubRequest request, object[] metaArgs)
+        {
+            if (request?.Argument != SessionKey)
+                return base.Interact(request!, metaArgs);
+            if (!Connections.HasSessions)
+                throw Refuse("the hub does not know the sessions, call UseSession: MapProximityManagement(p => p.UseSession(...))");
+            // Text, whatever the protocol of the connection is.
+            var session = metaArgs is { Length: 1 } ? metaArgs[0]?.ToString() : null;
+            if (string.IsNullOrEmpty(session))
+                throw Refuse("the session is empty");
+            return Connections.CutAsync(ReadTarget(request.Scope) with { Session = session }, null);
+        }
     }
 
     /// <summary>Shows the connections.</summary>
@@ -68,20 +83,25 @@ namespace SignalR.Proximity.Hosting
 
         public override Task Interact(ProximityHubRequest request, object[] metaArgs)
         {
+            // Joining and quitting groups is not about the contract: a client may ask it on any hub.
+            if (request?.Scope?.Request?.StartsWith("Client.", StringComparison.Ordinal) == true)
+                return base.Interact(request, metaArgs);
             var asked = request?.Argument;
             if (asked != _key && asked != _keyWithContracts)
                 throw Refuse($"on this contract, only {_request} can be asked");
             return AnswerAsync(ReadTarget(request!.Scope), asked == _keyWithContracts ? ReadContracts(metaArgs) : null);
         }
 
-        private static CutTarget ReadTarget(ScopeDefinitionBase? scope) => scope?.Request switch
+        protected static CutTarget ReadTarget(ScopeDefinitionBase? scope) => scope?.Request switch
         {
             "Notify.All" => CutTarget.Everyone,
             "Notify.User" when scope.Argument is { } user => CutTarget.Users(new[] { user }),
             "Notify.Users" when IsList(scope.Arguments) => CutTarget.Users(scope.Arguments!),
             "Notify.Group" when scope.Argument is { } group => CutTarget.Groups(new[] { group }),
             "Notify.Groups" when IsList(scope.Arguments) => CutTarget.Groups(scope.Arguments!),
-            _ => throw Refuse("this contract targets users, groups or everyone"),
+            "Notify.Client" when scope.Argument is { } client => CutTarget.Clients(new[] { client }),
+            "Notify.Clients" when IsList(scope.Arguments) => CutTarget.Clients(scope.Arguments!),
+            _ => throw Refuse("this contract targets users, groups, clients or everyone"),
         };
 
         private static bool IsList(IReadOnlyList<string>? items) => items != null && items.All(i => i != null);
@@ -110,9 +130,9 @@ namespace SignalR.Proximity.Hosting
             && endpoint.Metadata.GetMetadata<IAllowAnonymous>() == null
             && (endpoint.Metadata.GetMetadata<IAuthorizeData>() != null || endpoint.Metadata.GetMetadata<AuthorizationPolicy>() != null);
 
-        private static string KeyOf(string method, params Type[] parameters) =>
+        protected static string KeyOf(string method, params Type[] parameters) =>
             MethodDescriptor.GetMethodKey(typeof(TContract).GetMethod(method, parameters)!);
 
-        private static HubException Refuse(string reason) => new HubException($"Proximity request refused: {reason}.");
+        protected static HubException Refuse(string reason) => new HubException($"Proximity request refused: {reason}.");
     }
 }

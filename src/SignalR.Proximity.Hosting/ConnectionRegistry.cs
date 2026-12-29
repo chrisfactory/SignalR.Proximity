@@ -11,13 +11,23 @@ using System.Threading.Tasks;
 namespace SignalR.Proximity.Hosting
 {
     /// <summary>Whose connections to cut.</summary>
-    internal sealed record CutTarget(IReadOnlyCollection<string>? UserNames, IReadOnlyCollection<string>? GroupNames)
+    internal sealed record CutTarget
     {
-        public static readonly CutTarget Everyone = new CutTarget(null, null);
+        public static readonly CutTarget Everyone = new CutTarget();
 
-        public static CutTarget Users(IReadOnlyCollection<string> names) => new CutTarget(names, null);
+        public IReadOnlyCollection<string>? UserNames { get; private init; }
 
-        public static CutTarget Groups(IReadOnlyCollection<string> names) => new CutTarget(null, names);
+        public IReadOnlyCollection<string>? GroupNames { get; private init; }
+
+        public IReadOnlyCollection<string>? ConnectionIds { get; private init; }
+
+        public string? Session { get; init; }
+
+        public static CutTarget Users(IReadOnlyCollection<string> names) => new CutTarget { UserNames = names };
+
+        public static CutTarget Groups(IReadOnlyCollection<string> names) => new CutTarget { GroupNames = names };
+
+        public static CutTarget Clients(IReadOnlyCollection<string> connectionIds) => new CutTarget { ConnectionIds = connectionIds };
     }
 
     /// <summary>The open connections of the clients to the hubs of this program, and the cuts made recently.</summary>
@@ -35,9 +45,18 @@ namespace SignalR.Proximity.Hosting
         private readonly Dictionary<string, Connection> _connections = new Dictionary<string, Connection>();
         private readonly Dictionary<CutScope, Cut> _cuts = new Dictionary<CutScope, Cut>();
         private readonly MonitoringFeed _feed;
+        private readonly ProximityHubRegistry _hubs;
         private long _lastCut;
 
-        public ConnectionRegistry(MonitoringFeed feed) => _feed = feed;
+        public ConnectionRegistry(MonitoringFeed feed, ProximityHubRegistry hubs)
+        {
+            _feed = feed;
+            _hubs = hubs;
+        }
+
+        public bool HasSessions => ReadSession != null;
+
+        private Func<HubCallerContext, string?>? ReadSession => _hubs.FindOptions(typeof(ManagementHub))?.Session;
 
         /// <summary>A request arrives, and nothing has identified it yet.</summary>
         public void Began(HttpContext request)
@@ -51,7 +70,7 @@ namespace SignalR.Proximity.Hosting
         {
             if (context.Features.Get<LocalParticipant>() != null)
                 return;
-            var connection = new Connection(context, contract);
+            var connection = new Connection(context, contract, ReadSession?.Invoke(context));
             lock (_lock)
             {
                 if (!_connections.TryAdd(context.ConnectionId, connection))
@@ -95,9 +114,9 @@ namespace SignalR.Proximity.Hosting
             Connection[] connections;
             lock (_lock)
             {
-                // A connection being opened is in no group yet.
-                if (target.GroupNames == null)
-                    Remember(target.UserNames?.Distinct(), contracts?.Distinct(StringComparer.OrdinalIgnoreCase));
+                // A connection being opened is in no group yet, and nobody knows its identifier.
+                if (target.GroupNames == null && target.ConnectionIds == null)
+                    Remember(target.UserNames?.Distinct(), contracts?.Distinct(StringComparer.OrdinalIgnoreCase), target.Session);
                 connections = Find(target, contracts);
             }
             foreach (var connection in connections)
@@ -118,11 +137,13 @@ namespace SignalR.Proximity.Hosting
             var names = contracts?.ToHashSet(StringComparer.OrdinalIgnoreCase);
             return _connections.Values.Where(c =>
                 names?.Contains(c.Contract) != false
+                && (target.Session == null || target.Session == c.Session)
+                && target.ConnectionIds?.Contains(c.Id) != false
                 && (users == null || c.User != null && users.Contains(c.User))
                 && (groups == null || c.Groups.Overlaps(groups))).ToArray();
         }
 
-        private void Remember(IEnumerable<string?>? users, IEnumerable<string?>? contracts)
+        private void Remember(IEnumerable<string?>? users, IEnumerable<string?>? contracts, string? session)
         {
             var now = Environment.TickCount64;
             foreach (var old in _cuts.Where(c => now - c.Value.At > Memory.TotalMilliseconds).Select(c => c.Key).ToArray())
@@ -130,7 +151,7 @@ namespace SignalR.Proximity.Hosting
             var cut = new Cut(Interlocked.Increment(ref _lastCut), now);
             foreach (var user in users ?? new string?[] { null })
                 foreach (var contract in contracts ?? new string?[] { null })
-                    _cuts[new CutScope(user, contract?.ToLowerInvariant())] = cut;
+                    _cuts[new CutScope(user, contract?.ToLowerInvariant(), session)] = cut;
         }
 
         private bool IsCut(Connection connection, HttpContext? request)
@@ -139,14 +160,14 @@ namespace SignalR.Proximity.Hosting
             if (_cuts.Count == 0 || request == null)
                 return false;
             var began = request.Items.TryGetValue(LastCutKey, out var last) ? (long)last! : 0;
-            return Follows(null, null) || Follows(null, connection.Contract)
-                || connection.User != null && (Follows(connection.User, null) || Follows(connection.User, connection.Contract));
-
-            bool Follows(string? user, string? contract) => _cuts.TryGetValue(new CutScope(user, contract), out var cut) && cut.Number > began;
+            return _cuts.Any(c => c.Value.Number > began
+                && (c.Key.User ?? connection.User) == connection.User
+                && (c.Key.Contract ?? connection.Contract) == connection.Contract
+                && (c.Key.Session ?? connection.Session) == connection.Session);
         }
 
-        /// <summary>Null stands for every user, or every contract.</summary>
-        private readonly record struct CutScope(string? User, string? Contract);
+        /// <summary>Null stands for every user, every contract or every session.</summary>
+        private readonly record struct CutScope(string? User, string? Contract, string? Session);
 
         private readonly record struct Cut(long Number, long At);
 
@@ -154,14 +175,19 @@ namespace SignalR.Proximity.Hosting
         {
             private readonly HubCallerContext _context;
 
-            public Connection(HubCallerContext context, string contract)
+            public Connection(HubCallerContext context, string contract, string? session)
             {
+                Session = session;
                 _context = context;
                 Contract = contract;
                 context.ConnectionAborted.Register(() => Ended.TrySetResult());
             }
 
+            public string Id => _context.ConnectionId;
+
             public string? User => _context.UserIdentifier;
+
+            public string? Session { get; }
 
             public string Contract { get; }
 

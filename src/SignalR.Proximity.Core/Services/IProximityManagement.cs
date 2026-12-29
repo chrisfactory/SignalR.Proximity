@@ -5,7 +5,7 @@ namespace SignalR.Proximity
     /// <c>cnx.Notifier.ToUsers("ada").NotifyAndWaitAsync(c => c.Disconnect())</c>. It sends nothing back.
     /// </summary>
     /// <remarks>
-    /// The target is made of users, of groups, or of everyone.
+    /// The target is made of users, of groups, of clients designated by the identifier of their connection, or of everyone.
     /// The connections to this contract and to <see cref="IProximityMonitoring"/>, and the local ones of the program of the hub, are never cut.
     /// </remarks>
     public interface IProximityManagement
@@ -20,5 +20,12 @@ namespace SignalR.Proximity
         /// </summary>
         /// <param name="contracts">The names given by <see cref="ContractName.Of{TContract}"/>.</param>
         void Disconnect(params string[] contracts);
+
+        /// <summary>
+        /// Cuts the connections that the target has in this session, on every contract: the other devices of the user stay connected.
+        /// The hub has to know the session of a connection: <c>MapProximityManagement(p => p.UseSession(...))</c>.
+        /// </summary>
+        /// <param name="session">The session, as <c>UseSession</c> gives it.</param>
+        void DisconnectSession(string session);
     }
 }

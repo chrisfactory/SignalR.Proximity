@@ -70,6 +70,10 @@ const commands: Record<string, (...args: any[]) => unknown> = {
         const target = management.notifier.toUsers(user);
         await (contracts ? target.Disconnect(contracts) : target.Disconnect());
     },
+    disconnectSession: async (session: string) => {
+        await management.start();
+        await management.notifier.toAll().DisconnectSession(session);
+    },
     start: () => connection.start(),
     connectionId: () => connection.connectionId,
     // An application that wants its connection back, whatever ended it.
