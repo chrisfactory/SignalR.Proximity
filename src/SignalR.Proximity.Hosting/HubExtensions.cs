@@ -1,153 +1,80 @@
-﻿using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+
 namespace SignalR.Proximity
 {
-
+    /// <summary>
+    /// Runs the requests received from clients. Everything in a request comes from the client:
+    /// whatever is wrong with it is reported to that client as a <see cref="HubException"/>.
+    /// </summary>
     internal static class HubExtensions
     {
-        internal static async Task ResolveInteractAsync(this Hub hub, ProximityHubRequest request, object[] data)
+        internal static async Task ResolveInteractAsync(this Hub hub, ProximityHubRequest? request, object?[]? data)
         {
-            if (request == null)
-                return;
-            if (request.Scope == null)
-                return;
-            if (string.IsNullOrWhiteSpace(request.Scope.Request))
-                return;
+            var scope = request?.Scope ?? throw Refuse("the request has no scope");
+            var name = scope.Request;
 
-
-            var verbs = request.Scope.Request.Split('.');
-            if (verbs.Length > 0)
+            if (name != null && name.StartsWith("Client.", StringComparison.Ordinal))
             {
-                switch (verbs[0])
-                {
-                    case "Notify":
-                        {
-                            if (string.IsNullOrWhiteSpace(request.Argument))
-                                return;
-                            IClientProxy clientProxy = ResolveInteractWithClientsProxy(hub, request.Scope);
-                            await clientProxy.SendCoreAsync(request.Argument, data);
-                        }
-                        break;
-                    case "Client":
-                        {
-                            await ResolveInteractClient(hub, request.Scope);
-                        }
-                        break;
-                    default:
-                        break;
-                }
+                await ResolveInteractClientAsync(hub, scope);
+                return;
             }
+
+            var proxy = ResolveInteractWithClientsProxy(hub, scope);
+            if (string.IsNullOrWhiteSpace(request.Argument))
+                throw Refuse("the request has no method");
+            await proxy.SendCoreAsync(request.Argument, data ?? Array.Empty<object?>());
         }
 
-
-        private static IClientProxy ResolveInteractWithClientsProxy(Hub hub, ScopeDefinitionBase scope)
+        private static IClientProxy ResolveInteractWithClientsProxy(Hub hub, ScopeDefinitionBase scope) => scope.Request switch
         {
-            IClientProxy? proxy;
-            switch (scope.Request)
-            {
-                case "Notify.All":
-                    proxy = hub.Clients.All;
-                    break;
-                case "Notify.All.Except":
-                    {
-                        if (scope.Arguments == null)
-                            throw new NullReferenceException(nameof(scope.Arguments));
-                        proxy = hub.Clients.AllExcept(scope.Arguments);
-                    }
-                    break;
-                case "Notify.Group":
-                    {
-                        if (scope.Argument == null)
-                            throw new NullReferenceException(nameof(scope.Argument));
-                        proxy = hub.Clients.Group(scope.Argument);
-                    }
-                    break;
-                case "Notify.Groups":
-                    {
-                        if (scope.Arguments == null)
-                            throw new NullReferenceException(nameof(scope.Arguments));
-                        proxy = hub.Clients.Groups(scope.Arguments);
-                    }
-                    break;
-                case "Notify.Group.Except":
-                    {
-                        if (scope.Arguments == null)
-                            throw new NullReferenceException(nameof(scope.Arguments));
-                        if (scope.Argument == null)
-                            throw new NullReferenceException(nameof(scope.Argument));
-                        proxy = hub.Clients.GroupExcept(scope.Argument, scope.Arguments);
-                    }
-                    break;
-                case "Notify.Client":
-                    {
-                        if (scope.Argument == null)
-                            throw new NullReferenceException(nameof(scope.Argument));
-                        proxy = hub.Clients.Client(scope.Argument);
-                    }
-                    break;
-                case "Notify.Clients":
-                    {
-                        if (scope.Arguments == null)
-                            throw new NullReferenceException(nameof(scope.Arguments));
-                        proxy = hub.Clients.Clients(scope.Arguments);
-                    }
-                    break;
-                case "Notify.User":
-                    {
-                        if (scope.Argument == null)
-                            throw new NullReferenceException(nameof(scope.Argument));
-                        proxy = hub.Clients.User(scope.Argument);
-                    }
-                    break;
-                case "Notify.Users":
-                    {
-                        if (scope.Arguments == null)
-                            throw new NullReferenceException(nameof(scope.Arguments));
-                        proxy = hub.Clients.Users(scope.Arguments);
-                    }
-                    break;
-                case "Notify.Others":
-                    proxy = hub.Clients.Others;
-                    break;
-                case "Notify.Others.In.Group":
-                    {
-                        if (scope.Argument == null)
-                            throw new NullReferenceException(nameof(scope.Argument));
-                        proxy = hub.Clients.OthersInGroup(scope.Argument);
-                    }
-                    break;
-                default:
-                    throw new InvalidOperationException(nameof(proxy));
-            }
-            if (proxy == null)
-                throw new NullReferenceException(scope.Request);
-            return proxy;
-        }
+            "Notify.All" => hub.Clients.All,
+            "Notify.All.Except" => hub.Clients.AllExcept(Arguments(scope)),
+            "Notify.Group" => hub.Clients.Group(Argument(scope)),
+            "Notify.Groups" => hub.Clients.Groups(Arguments(scope)),
+            "Notify.Group.Except" => hub.Clients.GroupExcept(Argument(scope), Arguments(scope)),
+            "Notify.Client" => hub.Clients.Client(Argument(scope)),
+            "Notify.Clients" => hub.Clients.Clients(Arguments(scope)),
+            "Notify.User" => hub.Clients.User(Argument(scope)),
+            "Notify.Users" => hub.Clients.Users(Arguments(scope)),
+            "Notify.Others" => hub.Clients.Others,
+            "Notify.Others.In.Group" => hub.Clients.OthersInGroup(Argument(scope)),
+            _ => throw UnknownScope(scope),
+        };
 
-
-        private static async Task ResolveInteractClient(Hub hub, ScopeDefinitionBase scope)
+        private static async Task ResolveInteractClientAsync(Hub hub, ScopeDefinitionBase scope)
         {
             switch (scope.Request)
             {
                 case "Client.Join.Groups":
-                    if (scope.Arguments != null)
-                        foreach (var item in scope.Arguments)
-                        {
-                            await hub.Groups.AddToGroupAsync(hub.Context.ConnectionId, item);
-                        }
+                    foreach (var group in Arguments(scope))
+                        await hub.Groups.AddToGroupAsync(hub.Context.ConnectionId, group);
                     break;
                 case "Client.Quit.Groups":
-                    if (scope.Arguments != null)
-                        foreach (var item in scope.Arguments)
-                        {
-                            await hub.Groups.RemoveFromGroupAsync(hub.Context.ConnectionId, item);
-                        }
+                    foreach (var group in Arguments(scope))
+                        await hub.Groups.RemoveFromGroupAsync(hub.Context.ConnectionId, group);
                     break;
-
                 default:
-                    break;
+                    throw UnknownScope(scope);
             }
         }
+
+        private static string Argument(ScopeDefinitionBase scope) =>
+            scope.Argument ?? throw Refuse($"the scope '{scope.Request}' needs an 'Argument'");
+
+        private static IReadOnlyList<string> Arguments(ScopeDefinitionBase scope)
+        {
+            var arguments = scope.Arguments ?? throw Refuse($"the scope '{scope.Request}' needs 'Arguments'");
+            foreach (var argument in arguments)
+                if (argument == null)
+                    throw Refuse($"the scope '{scope.Request}' has an empty item in 'Arguments'");
+            return arguments;
+        }
+
+        private static HubException UnknownScope(ScopeDefinitionBase scope) => Refuse($"unknown scope '{scope.Request}'");
+
+        private static HubException Refuse(string reason) => new HubException($"Proximity request refused: {reason}.");
     }
 }
