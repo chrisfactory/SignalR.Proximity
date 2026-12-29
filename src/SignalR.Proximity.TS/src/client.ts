@@ -1,4 +1,5 @@
 import * as signalR from "@microsoft/signalr";
+import { keyFor, keysOf, SignatureMap } from "./signatures";
 
 export class ProximityConnection {
     private _connection: signalR.HubConnection;
@@ -28,18 +29,18 @@ export class ProximityConnection {
      * @param scope Optional scope definition (defaults to Notify.All)
      * @returns A proxy of type TContract
      */
-    createNotifier<TContract extends object>(signatureMap?: Record<string, string>, scope?: ScopeDefinition): TContract {
+    createNotifier<TContract extends object>(signatureMap?: SignatureMap, scope?: ScopeDefinition): TContract {
         const connection = this._connection;
         const finalScope = scope || { Request: "Notify.All" };
 
         return new Proxy({} as TContract, {
             get: (target, prop) => {
-                if (typeof prop === "string") {
-                    return (...args: any[]) => {
-                        const methodKey = signatureMap?.[prop] || prop;
+                // Other names, such as the "then" looked up by await, are not calls on the contract.
+                if (typeof prop === "string" && (signatureMap ? hasOwn(signatureMap, prop) : prop !== "then")) {
+                    return async (...args: any[]) => {
                         const request = {
                             Scope: finalScope,
-                            Argument: methodKey,
+                            Argument: signatureMap ? keyFor(prop, signatureMap[prop], args.length) : prop,
                             Arguments: null
                         };
                         return connection.invoke("Interact", request, args);
@@ -56,21 +57,13 @@ export class ProximityConnection {
      * @param instance An object implementing TContract
      * @param signatureMap Optional map of method names to their .NET signatures
      */
-    attachClient<TContract extends object>(instance: TContract, signatureMap?: Record<string, string>): void {
-        const proto = Object.getPrototypeOf(instance);
-        const methodNames = Object.getOwnPropertyNames(proto)
-            .filter(prop => prop !== "constructor" && typeof (instance as any)[prop] === "function");
-
-        // Also check if it's a plain object
-        const ownProps = Object.getOwnPropertyNames(instance)
-            .filter(prop => typeof (instance as any)[prop] === "function");
-
-        const allMethods = new Set([...methodNames, ...ownProps]);
-
-        for (const method of allMethods) {
-            const handler = (instance as any)[method].bind(instance);
-            const methodKey = signatureMap?.[method] || method;
-            this._connection.on(methodKey, handler);
+    attachClient<TContract extends object>(instance: TContract, signatureMap?: SignatureMap): void {
+        for (const method of signatureMap ? Object.keys(signatureMap) : methodNames(instance)) {
+            const handler = (instance as any)[method];
+            if (typeof handler !== "function") continue;
+            for (const key of signatureMap ? keysOf(signatureMap[method]) : [method]) {
+                this._connection.on(key, handler.bind(instance));
+            }
         }
     }
 
@@ -86,4 +79,19 @@ export interface ScopeDefinition {
     Request: string;
     Argument?: string | null;
     Arguments?: string[] | null;
+}
+
+function hasOwn(target: object, name: string): boolean {
+    return Object.prototype.hasOwnProperty.call(target, name);
+}
+
+/** The methods of an object and of its classes, without those every object has. */
+function methodNames(instance: object): Set<string> {
+    const names = new Set<string>();
+    for (let level = instance; level && level !== Object.prototype; level = Object.getPrototypeOf(level)) {
+        for (const name of Object.getOwnPropertyNames(level)) {
+            if (name !== "constructor" && typeof (instance as any)[name] === "function") names.add(name);
+        }
+    }
+    return names;
 }

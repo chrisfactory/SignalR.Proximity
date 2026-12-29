@@ -37,4 +37,41 @@ public class InteropTests
         await Eventually.TrueAsync(() => receiver.Received.Length > 0);
         Assert.Equal(["hello"], receiver.Received);
     }
+
+    [Fact]
+    public async Task Every_signature_goes_both_ways()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var node = await NodeClient.StartAsync(server.Url);
+        var dotnet = await server.ConnectAsync<ITestContract>();
+        var receiver = new TextReceiver();
+        dotnet.Client.Attach(receiver);
+
+        // Node sends to everyone, itself included: each call must come back to it, and reach .NET.
+        foreach (var (method, args) in new (string, object?[])[]
+        {
+            ("Numbers", [3, true, 0.5]), ("Lists", [new[] { "a", "b" }, new[] { 1, 2 }, null]),
+            ("Over", ["x"]), ("Over", ["x", 2]), ("Inherited", ["y"]),
+        })
+        {
+            var result = await node.RunAsync("send", [method, .. args]);
+            Assert.False(result.TryGetProperty("error", out var error), error.ToString());
+        }
+
+        await Eventually.TrueAsync(() => receiver.Received.Length == 5 && node.Received.Length == 5);
+        Assert.Equal(["Numbers 3 True 0.5", "Lists a,b 1,2 null", "Over x", "Over x 2", "Inherited y"], receiver.Received);
+        Assert.Equal(["Numbers", "Lists", "Over", "Over", "Inherited"], node.Received.Select(m => m.GetProperty("method").GetString()));
+        Assert.Equal([3, 3, 1, 2, 1], node.Received.Select(m => m.GetProperty("args").GetArrayLength()));
+    }
+
+    [Fact]
+    public async Task A_send_without_matching_overload_is_an_error()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var node = await NodeClient.StartAsync(server.Url);
+
+        var result = await node.RunAsync("send", "Over", "a", 1, 2);
+
+        Assert.Contains("0 overloads of 'Over' take 3", result.GetProperty("error").GetString());
+    }
 }

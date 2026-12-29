@@ -7,13 +7,17 @@ import { testContractPath, testContractSignatures } from "./generated/ITestContr
 const emit = (event: string, data: object = {}) => console.log(JSON.stringify({ event, ...data }));
 const received = (method: keyof ITestContract) => (...args: unknown[]) => emit("received", { method, args });
 
-class Handler implements ITestContract {
-    Text = received("Text");
-    TwoTexts = received("TwoTexts");
-}
+const handler: ITestContract = {
+    Text: received("Text"),
+    TwoTexts: received("TwoTexts"),
+    Numbers: received("Numbers"),
+    Lists: received("Lists"),
+    Over: received("Over"),
+    Inherited: received("Inherited"),
+};
 
 const connection = new ProximityBuilder().withBaseUrl(process.argv[2]).withPath(testContractPath).withUserName("node").build();
-connection.attachClient(new Handler(), testContractSignatures);
+connection.attachClient(handler, testContractSignatures);
 
 const notifier = connection.createNotifier<ITestContract>(testContractSignatures);
 const commands: Record<string, (...args: any[]) => unknown> = {

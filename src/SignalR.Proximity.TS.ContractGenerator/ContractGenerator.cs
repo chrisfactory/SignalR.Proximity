@@ -109,6 +109,14 @@ namespace SignalR.Proximity
             if (string.IsNullOrEmpty(info.ProjectDirectory)) return;
 
             var fullPath = Path.Combine(info.ProjectDirectory, info.TargetPath)!;
+            var problems = ContractProblems.Find(info.InterfaceSymbol);
+            if (problems.Count > 0)
+            {
+                foreach (var problem in problems)
+                    spc.ReportDiagnostic(problem);
+                if (problems.Any(p => p.Severity == DiagnosticSeverity.Error))
+                    return;
+            }
             var content = GenerateTypeScript(info.InterfaceSymbol);
 
             // Writing to disk (Side Effect!)
@@ -161,7 +169,7 @@ namespace SignalR.Proximity
 
             // 5. Generate Path Constant (using fullname lowercased as primitive convention from sample)
             // Sample convention: "sample.signalr.proximity.toaster.ischoolcontract"
-            var pathConst = symbol.ToDisplayString().ToLowerInvariant();
+            var pathConst = SymbolNames.Type(symbol).Full.ToLowerInvariant();
 
             // Extract a variable name part, e1.g. ISchoolContract -> schoolPath
             var varPrefix = symbol.Name.StartsWith("I") ? symbol.Name.Substring(1) : symbol.Name;
@@ -204,7 +212,7 @@ namespace SignalR.Proximity
                         uniqueSet.Add(named);
 
                         // Recurse into members
-                        foreach (var member in named.GetMembers())
+                        foreach (var member in named.GetMembers().Concat(named.AllInterfaces.SelectMany(i => i.GetMembers())))
                         {
                             if (member is IMethodSymbol method)
                             {
@@ -243,7 +251,7 @@ namespace SignalR.Proximity
 
             if (isContract)
             {
-                foreach (var member in symbol.GetMembers().OfType<IMethodSymbol>())
+                foreach (var member in ContractMethods(symbol))
                 {
                     sb.Append($"    {member.Name}(");
                     sb.Append(string.Join(", ", member.Parameters.Select(p => $"{p.Name}: {ToTsType(p.Type)}")));
@@ -271,36 +279,27 @@ namespace SignalR.Proximity
             varPrefix = char.ToLower(varPrefix[0]) + varPrefix.Substring(1);
 
             sb.AppendLine($"export const {varPrefix}Signatures = {{");
-            var methods = symbol.GetMembers().OfType<IMethodSymbol>().ToList();
-            for (int i = 0; i < methods.Count; i++)
+            foreach (var overloads in ContractMethods(symbol).GroupBy(m => m.Name))
             {
-                var m = methods[i];
-                // Gen Signature: "Void ShowInformation(Sample.SignalR.Proximity.Toaster.ToasterRequest)"
-                // ReturnType Name(ArgTypes)
-
-                var returnType = m.ReturnsVoid ? "Void" : GetSystemTypeName(m.ReturnType);
-                var args = string.Join(", ", m.Parameters.Select(p => GetSystemTypeName(p.Type)));
-                var sig = $"{returnType} {m.Name}({args})";
-
-                sb.Append($"    {m.Name}: \"{sig}\"");
-                if (i < methods.Count - 1) sb.Append(",");
-                sb.AppendLine("");
+                var keys = overloads.Select(m => (Key: SymbolNames.Method(m), Count: m.Parameters.Length)).ToList();
+                // An overloaded method has several keys: the client picks one from the number of arguments.
+                var value = keys.Count == 1
+                    ? $"\"{keys[0].Key}\""
+                    : "[" + string.Join(", ", keys.Select(k => $"{{ key: \"{k.Key}\", args: {k.Count} }}")) + "]";
+                sb.AppendLine($"    {overloads.Key}: {value},");
             }
             sb.AppendLine("};");
             sb.AppendLine("");
         }
 
-        private string GetSystemTypeName(ITypeSymbol type)
+        /// <summary>The methods of the contract, inherited ones included.</summary>
+        private static List<IMethodSymbol> ContractMethods(INamedTypeSymbol contract)
         {
-            switch (type.SpecialType)
-            {
-                case SpecialType.System_String: return "System.String";
-                case SpecialType.System_Int32: return "System.Int32";
-                case SpecialType.System_Double: return "System.Double";
-                case SpecialType.System_Boolean: return "System.Boolean";
-                case SpecialType.System_Void: return "Void";
-            }
-            return type.ToDisplayString(); // Fallback for complex types
+            var keys = new HashSet<string>();
+            return new[] { contract }.Concat(contract.AllInterfaces)
+                .SelectMany(i => i.GetMembers().OfType<IMethodSymbol>())
+                .Where(m => m.MethodKind == MethodKind.Ordinary && !m.IsStatic && keys.Add(SymbolNames.Method(m)))
+                .ToList();
         }
 
         private string ToTsType(ITypeSymbol type)
