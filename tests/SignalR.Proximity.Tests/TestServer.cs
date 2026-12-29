@@ -67,12 +67,19 @@ public sealed class TestServer : IAsyncDisposable
     /// <summary>Connects with the public .NET client. Only the registration of the end point depends on the location of the hub.</summary>
     public async Task<IConnection<TContract>> ConnectAsync<TContract>(string? user = null, Action<IProximityEndPointBuilder>? configure = null)
     {
+        var connection = Connect<TContract>(user, configure);
+        Assert.True(await connection.StartAsync());
+        return connection;
+    }
+
+    /// <summary>A connection that the test still has to start.</summary>
+    public IConnection<TContract> Connect<TContract>(string? user = null, Action<IProximityEndPointBuilder>? configure = null)
+    {
         var connection = GetEndPoint(configure).Connect<TContract>(o =>
         {
             if (user != null) o.Headers["username"] = user;
         });
         _cleanup.Add(() => connection.StopAsync());
-        Assert.True(await connection.StartAsync());
         return connection;
     }
 

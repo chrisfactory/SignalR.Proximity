@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Proximity.Tests.Contracts;
 using SignalR.Proximity.Hosting;
@@ -110,6 +111,26 @@ public class ReconnectionTests
         await Task.Delay(Eventually.Quiet);
         Assert.DoesNotContain("left", receiver.Received);
         Assert.DoesNotContain("never", receiver.Received);
+    }
+
+    [Fact]
+    public async Task The_application_is_told_each_time_the_connection_is_ready_groups_included()
+    {
+        await using var server = await StartAsync();
+        var (connection, receiver) = await ConnectAsync(server);
+        await connection.Client.JoinGroupsAsync("g");
+        var states = new ConcurrentQueue<HubConnectionState>();
+        connection.OnStateChanged(states.Enqueue);
+        connection.OnConnected(() => connection.Notifier.ToGroups("g").NotifyAndWaitAsync(t => t.Text("sent to my group")));
+
+        await CutAsync(connection);
+        await Eventually.TrueAsync(() => receiver.Received.Length == 1);
+        await CutAsync(connection);
+        await Eventually.TrueAsync(() => receiver.Received.Length == 2);
+
+        Assert.Equal(HubConnectionState.Connected, connection.State);
+        Assert.Equal([HubConnectionState.Reconnecting, HubConnectionState.Connected, HubConnectionState.Reconnecting, HubConnectionState.Connected], states);
+        Assert.Empty(_errors);
     }
 
     [Fact]

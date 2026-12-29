@@ -25,6 +25,11 @@ const keepConnected = process.argv[3] === "keepConnected";
 if (keepConnected) endPoint.keepConnected(100);
 const connection = endPoint.connect(testContract);
 connection.client.attach(handler);
+connection.onStateChanged(state => emit("state", { state }));
+connection.onConnected(() => { throw new Error("careless subscriber"); });
+connection.onConnected(async () => { throw new Error("careless later"); });
+connection.onConnected(() => emit("connected", { state: connection.state }));
+connection.onConnected(() => emit("unwanted"))();
 
 const notifier = connection.notifier.toAll();
 const step: Step = { fullName: "read", state: "InProgress", note: null, total: 3, day: "2026-12-29" };
@@ -34,7 +39,7 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     detach: () => connection.client.detach(handler),
     started: () => starting,
     stop: () => connection.stop(),
-    state: () => connection.hubConnection.state,
+    state: () => connection.state,
     attachIncomplete: () => connection.client.attach({} as ITestContract),
     sendStep: () => notifier.Move(step),
 };

@@ -19,8 +19,6 @@ namespace SignalR.Proximity
         {
             _connection = connection;
             _queue = queue;
-            // In the queue, so as to know the groups joined and quitted before.
-            connection.Reconnected += _ => _queue.SendAsync(JoinAgainAsync);
         }
 
         // Both in the queue, so as not to overtake a notification sent before.
@@ -46,14 +44,16 @@ namespace SignalR.Proximity
                 _names.Clear();
         }
 
-        private Task JoinAgainAsync()
+        /// <summary>For a connection that is back after a cut.</summary>
+        // In the queue, so as to know the groups joined and quitted before.
+        public Task JoinAgainAsync() => _queue.SendAsync(() =>
         {
             string[] names;
             lock (_names)
                 names = _names.ToArray();
             // One by one: the server joins none of the groups of a request when it refuses one.
             return Task.WhenAll(names.Select(JoinAgainAsync));
-        }
+        });
 
         private async Task JoinAgainAsync(string name)
         {

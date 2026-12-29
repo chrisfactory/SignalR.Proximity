@@ -19,6 +19,11 @@ internal sealed class NodeClient : IAsyncDisposable
     /// <summary>Messages received by the attached handler: { method, args }.</summary>
     public JsonElement[] Received => [.. _events.Where(e => e.GetProperty("event").GetString() == "received")];
 
+    /// <summary>The successive states of the connection.</summary>
+    public string[] States => [.. Named("state").Select(e => e.GetProperty("state").GetString()!)];
+
+    public JsonElement[] Named(string name) => [.. _events.Where(e => e.GetProperty("event").GetString() == name)];
+
     /// <summary>Values that the handler read through the generated types.</summary>
     public string[] Read => [.. _events.Where(e => e.GetProperty("event").GetString() == "read").Select(e => e.GetProperty("value").GetString()!)];
 

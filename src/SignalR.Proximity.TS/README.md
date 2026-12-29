@@ -52,6 +52,14 @@ const endPoint = new ProximityEndPoint("https://hub.example")
 
 `stop()` ends the attempts. So does a refusal of the server (401, 403 or 404): `start()` fails, or the refusal is written to the console when it happens after a cut.
 
+**Knowing when it is back.** What is sent during a cut is lost: read your data again each time the connection is ready, the first time included.
+```ts
+cnx.onConnected(() => refreshAll());
+const end = cnx.onStateChanged(state => showBanner(state));   // "Connecting", "Connected", "Reconnecting", "Disconnected"
+end();                                                         // no longer called
+```
+Subscribe before `start()`. `cnx.state` gives the current state. An error of a callback is logged, and stops neither the others nor the connection.
+
 `cnx.hubConnection` is the connection of SignalR, for what this library does not cover.
 
 ## More
