@@ -48,11 +48,18 @@ namespace SignalR.Proximity
 
             return miDefinition.ToString() ?? String.Empty;
         }
-        internal Task ReceiveAsync(object?[] arg1)
+        // Asynchronous so that the sender does not outlive the call.
+#pragma warning disable CS1998
+        internal async Task ReceiveAsync(object?[] arg1)
         {
+            // Without a sender, forget what the context of the connection may contain.
+            var sender = arg1.Length > 0 ? arg1[arg1.Length - 1] as ProximitySender : null;
+            if (sender != null)
+                Array.Resize(ref arg1, arg1.Length - 1);
+            ProximitySender.Current = sender;
             Method.Invoke(Instance, arg1);
-            return Task.CompletedTask;
         }
+#pragma warning restore CS1998
 
         internal Type[] GetArgsTypes()
         {

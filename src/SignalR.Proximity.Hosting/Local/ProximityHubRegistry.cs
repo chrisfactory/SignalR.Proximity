@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace SignalR.Proximity.Hosting
 {
@@ -18,7 +20,7 @@ namespace SignalR.Proximity.Hosting
             where TProximityHub : ProximityHub<TContract>
         {
             lock (_hubs)
-                _hubs.Add(new MappedHub(typeof(TProximityHub), typeof(TContract), pattern, options, services => services.GetRequiredService<HubConnectionHandler<TProximityHub>>()));
+                _hubs.Add(new MappedHub(typeof(TProximityHub), typeof(TContract), pattern, options, CreateHandler<TProximityHub>));
         }
 
         /// <summary>
@@ -32,6 +34,18 @@ namespace SignalR.Proximity.Hosting
             return options.Length < 2 || options.All(o => o.NotifyPolicy == null && o.GroupPolicy == null)
                 ? options.FirstOrDefault()
                 : ProximityHubOptions.Closed;
+        }
+
+        private static ConnectionHandler CreateHandler<THub>(IServiceProvider services) where THub : Hub
+        {
+            var application = services.GetRequiredService<IHubProtocolResolver>();
+            // The JSON of the application, as for remote clients: it must be able to write again what it has read.
+            var protocol = application.GetProtocol("json", null);
+            // A backplane only sends the bytes of the protocols of the application: local connections then do without the sender.
+            if (protocol != null && services.GetRequiredService<HubLifetimeManager<THub>>() is DefaultHubLifetimeManager<THub>)
+                protocol = new LocalProtocol(protocol, isHub: true);
+            // The lifetime manager is the one of remote connections, hence the same groups and the same clients.
+            return ActivatorUtilities.CreateInstance<HubConnectionHandler<THub>>(services, new LocalProtocol.Resolver(application, protocol));
         }
 
         /// <summary>
@@ -51,5 +65,11 @@ namespace SignalR.Proximity.Hosting
         }
     }
 
-    internal sealed record MappedHub(Type Hub, Type Contract, string Pattern, ProximityHubOptions Options, Func<IServiceProvider, ConnectionHandler> GetHandler);
+    internal sealed record MappedHub(Type Hub, Type Contract, string Pattern, ProximityHubOptions Options, Func<IServiceProvider, ConnectionHandler> CreateHandler)
+    {
+        private ConnectionHandler? _handler;
+
+        public ConnectionHandler GetHandler(IServiceProvider application) =>
+            LazyInitializer.EnsureInitialized(ref _handler, () => CreateHandler(application));
+    }
 }
