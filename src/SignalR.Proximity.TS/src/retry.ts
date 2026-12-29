@@ -26,6 +26,8 @@ export class KeepConnectedPolicy implements IRetryPolicy {
 export class Retries implements IRetryPolicy {
     /** SignalR closes the connection instead of trying again while the connection does it. */
     paused = false;
+    /** SignalR is bringing the connection back after a cut, and has not been told to give up. */
+    isReturning = false;
     /** The server does not accept the connection. */
     onRefused: (refusal: ConnectionRefusal, isStart: boolean, isLast: boolean) => void = () => { };
     /** What nothing else would tell. */
@@ -75,10 +77,11 @@ export class Retries implements IRetryPolicy {
 
     nextRetryDelayInMilliseconds(context: RetryContext): number | null {
         if (this.paused) return null;
-        if (context.previousRetryCount > 0) return this.next(context, false);
-        // This is the reason of the cut, not the answer to an attempt.
-        this.begin();
-        return this._policy.nextRetryDelayInMilliseconds(context);
+        // At first, this is the reason of the cut, not the answer to an attempt.
+        if (context.previousRetryCount === 0) this.begin();
+        const delay = context.previousRetryCount === 0 ? this._policy.nextRetryDelayInMilliseconds(context) : this.next(context, false);
+        this.isReturning = delay !== null;
+        return delay;
     }
 
     /** The delay before the next attempt, null to give up. */
@@ -89,6 +92,8 @@ export class Retries implements IRetryPolicy {
             this._report("The access token could not be obtained", token.error);
             return this._policy.nextRetryDelayInMilliseconds(context);
         }
+        // So soon that SignalR had not finished to connect.
+        if (/returned an error on close/i.test(context.retryReason?.message ?? "")) this.notOpened(context.retryReason);
         const refusal = refusalOf(context.retryReason);
         if (!refusal) return this._policy.nextRetryDelayInMilliseconds(context);
         const keeps = this._policy instanceof KeepConnectedPolicy;

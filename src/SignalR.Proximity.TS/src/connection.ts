@@ -48,9 +48,14 @@ export class ProximityConnection<TContract extends object> {
         hubConnection.onreconnected(() => {
             // SignalR has brought the connection back: this attempt is not over yet.
             // Giving up is told by the state, as when SignalR gives up itself.
-            if (!this._attempts && !this._stopping) this._attempt("Reconnecting").catch(() => { });
+            if (!this._attempts && !this._stopping) this._attempt("Reconnecting", true).catch(() => { });
         });
-        hubConnection.onclose(() => { if (!this._attempts?.running) this._status.change("Disconnected"); });
+        hubConnection.onclose(() => {
+            if (this._attempts?.running) return;
+            // The hub failed just after it accepted the connection: SignalR gives up, although nobody asked for it.
+            if (this._retries.isReturning && !this._attempts && !this._stopping) this._attempt("Reconnecting").catch(() => { });
+            else this._status.change("Disconnected");
+        });
     }
 
     /** The identifier given by the server, null when disconnected. */
@@ -106,6 +111,7 @@ export class ProximityConnection<TContract extends object> {
 
     /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */
     stop(): Promise<void> {
+        this._retries.isReturning = false;
         this._attempts?.cancellation.abort(new Error("The connection was stopped while it was starting."));
         this._attempts = undefined;
         this._stopping ??= this._stop().finally(() => this._stopping = undefined);
@@ -117,26 +123,28 @@ export class ProximityConnection<TContract extends object> {
         await this.hubConnection.stop();
     }
 
-    private _attempt(state: "Connecting" | "Reconnecting"): Promise<void> {
+    /** @param isOpen SignalR has already opened the connection again: the first attempt starts from there. */
+    private _attempt(state: "Connecting" | "Reconnecting", isOpen = false): Promise<void> {
         const attempts = { result: Promise.resolve(), cancellation: new AbortController(), running: false };
         this._attempts = attempts;
-        attempts.result = Reported.of(this._run(attempts, state, this._stopping), `The connection of ${this._link.contract} could not start.`, this._link.report);
+        attempts.result = Reported.of(this._run(attempts, state, isOpen, this._stopping), `The connection of ${this._link.contract} could not start.`, this._link.report);
         return attempts.result;
     }
 
-    private async _run(attempts: { cancellation: AbortController; running: boolean }, state: "Connecting" | "Reconnecting", stopping: Promise<void> | undefined): Promise<void> {
+    private async _run(attempts: { cancellation: AbortController; running: boolean }, state: "Connecting" | "Reconnecting", isOpen: boolean, stopping: Promise<void> | undefined): Promise<void> {
         const stopped = attempts.cancellation.signal;
         await stopping?.catch(() => { }); // whoever stopped the connection has this error
         try {
             stopped.throwIfAborted();
             attempts.running = true;
             this._retries.paused = true;
+            this._retries.isReturning = false;
             if (state === "Connecting") {
                 this._retries.begin();
                 this._groups.forget();
             }
             this._status.change(state);
-            await this._tryUntilReady(state === "Reconnecting", stopped);
+            await this._tryUntilReady(state === "Reconnecting", isOpen, stopped);
             stopped.throwIfAborted(); // stopped just as the answer came
         } catch (error) {
             // Before telling it: the application may start again at once. Another start may already have replaced this one.
@@ -150,13 +158,11 @@ export class ProximityConnection<TContract extends object> {
         this._status.connected();
     }
 
-    /** @param isBack SignalR has already opened the connection again: the first attempt starts from there. */
-    private async _tryUntilReady(isBack: boolean, stopped: AbortSignal): Promise<void> {
+    private async _tryUntilReady(isBack: boolean, isOpen: boolean, stopped: AbortSignal): Promise<void> {
         const start = Date.now();
         for (let previousRetryCount = 0; ; previousRetryCount++) {
-            let isOpen = false;
             try {
-                if (!isBack || previousRetryCount > 0) await this.hubConnection.start();
+                if (!isOpen) await this.hubConnection.start();
                 isOpen = true;
                 stopped.throwIfAborted();
                 await unlessAborted(this._reach(isBack || previousRetryCount > 0), stopped);
@@ -165,6 +171,7 @@ export class ProximityConnection<TContract extends object> {
                 // What is left still has to be sent: stop() closes the connection.
                 stopped.throwIfAborted();
                 if (isOpen) this._retries.notOpened(error);
+                isOpen = false;
                 await this.hubConnection.stop().catch(() => { });
                 stopped.throwIfAborted();
                 const delay = this._retries.next({ previousRetryCount, elapsedMilliseconds: Date.now() - start, retryReason: error as Error }, !isBack);

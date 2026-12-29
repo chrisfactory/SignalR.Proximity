@@ -70,6 +70,10 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     join: (...groups: string[]) => connection.client.joinGroups(...groups),
     quit: (...groups: string[]) => connection.client.quitGroups(...groups),
     ignoreRefusals: endRefusals,
+    addCarelessCallbacks: () => {
+        connection.onRefused(() => { throw new Error("careless"); });
+        connection.onRefused(async () => { throw new Error("careless later"); });
+    },
     monitor: () => monitoring.start(),
     list: (user: string) => monitoring.notifier.toUsers(user).List(),
     disconnect: async (user: string, contracts?: string[]) => {

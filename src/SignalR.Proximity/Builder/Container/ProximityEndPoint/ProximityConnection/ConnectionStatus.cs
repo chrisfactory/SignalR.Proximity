@@ -47,7 +47,7 @@ namespace SignalR.Proximity
 
         /// <param name="message">Where {0} is the contract.</param>
         /// <param name="error">The reason.</param>
-        public void Report(string message, Exception? error) => _queue.Report(string.Format(message, _queue.Contract), error);
+        public void Report(string message, Exception error) => _queue.Report(string.Format(message, _queue.Contract), error);
 
         private void Tell(ConnectionRefusal refusal)
         {

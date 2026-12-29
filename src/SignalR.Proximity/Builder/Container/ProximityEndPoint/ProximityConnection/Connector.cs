@@ -87,7 +87,10 @@ namespace SignalR.Proximity
         public void Stopped()
         {
             lock (_lock)
+            {
                 _stops--;
+                _retries.IsReturning = false;
+            }
             Observe();
         }
 
@@ -149,6 +152,12 @@ namespace SignalR.Proximity
                         _current ??= new Attempts(isStart: false);
                     _status.Change(HubConnectionState.Reconnecting);
                 }
+                else if (_connection.State == HubConnectionState.Disconnected && _stops == 0 && _retries.IsReturning)
+                {
+                    // The hub failed just after it accepted the connection: SignalR gives up, although nobody asked for it.
+                    _current ??= new Attempts(isStart: false);
+                    Begin(_current, accepted: false);
+                }
                 else if (_connection.State == HubConnectionState.Disconnected)
                 {
                     _status.Change(HubConnectionState.Disconnected);
@@ -175,6 +184,7 @@ namespace SignalR.Proximity
         {
             attempts.Running = true;
             _retries.Paused = true;
+            _retries.IsReturning = false;
             if (attempts.IsStart)
                 _retries.Begin();
             attempts.Run = Task.Run(() => RunAsync(attempts, accepted));
@@ -207,7 +217,7 @@ namespace SignalR.Proximity
                         context.RetryReason = ex;
                     }
                     if (isOpen)
-                        _retries.NotOpened(context.RetryReason);
+                        _retries.NotOpened(context.RetryReason!);
                     await CloseAsync().ConfigureAwait(false);
                     context.ElapsedTime = Stopwatch.GetElapsedTime(start);
                     var delay = _retries.Next(context, attempts.IsStart);

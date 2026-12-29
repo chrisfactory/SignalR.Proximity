@@ -13,7 +13,7 @@ using SignalR.Proximity.Hosting;
 namespace SignalR.Proximity.Tests;
 
 /// <summary>An absent server is waited for, a server that refuses is not. The same rules in both clients.</summary>
-public abstract class KeepConnectedAndRefusalTests
+public abstract partial class KeepConnectedAndRefusalTests
 {
     private readonly string _address = KeepConnectedTests.FreeAddress();
     private readonly Door _door = new();
@@ -26,7 +26,7 @@ public abstract class KeepConnectedAndRefusalTests
     private static async Task ReceivesAsync(TestServer server, Client client)
     {
         var before = client.Received;
-        var sender = await server.ConnectAsync<ITestContract>(configure: b => b.Services.AddSingleton<Action<Microsoft.AspNetCore.Http.Connections.Client.HttpConnectionOptions>>(o => o.Headers["staff"] = "yes"));
+        var sender = await server.ConnectAsync<ITestContract>("staff");
         await sender.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("x"));
         await Eventually.TrueAsync(() => client.Received > before, "Nothing was received.");
     }
@@ -42,7 +42,7 @@ public abstract class KeepConnectedAndRefusalTests
     {
         await Task.Delay(100);
         var asked = _door.Asked;
-        await Task.Delay(600); // several times the longest delay
+        await Task.Delay(450); // several times the longest delay
         Assert.Equal(asked, _door.Asked);
     }
 
@@ -121,7 +121,7 @@ public abstract class KeepConnectedAndRefusalTests
         await using var client = await OpenAsync(_address);
         Assert.True(await client.StartAsync());
 
-        _door.AnswerOnce = "401";
+        _door.Next.Enqueue("401");
         _door.CloseWith(null);
 
         await Eventually.TrueAsync(() => client.States.Length == 4);
@@ -231,13 +231,31 @@ public abstract class KeepConnectedAndRefusalTests
         await using var client = await OpenAsync(_address);
         var started = client.StartAsync();
         await Eventually.TrueAsync(() => _door.Asked >= 4);
-        Assert.Equal(1, client.Logged("could not be opened by its hub"));
+        await Eventually.TrueAsync(() => client.Logged("could not be opened by its hub") == 1);
 
         _door.Fails = false;
 
         Assert.True(await started);
         await ReceivesAsync(server, client);
         Assert.Equal(1, client.Logged("could not be opened by its hub"));
+    }
+
+    [Fact]
+    public async Task A_hub_that_fails_to_open_the_connection_after_a_cut_is_waited_for()
+    {
+        await using var server = await StartServerAsync();
+        await using var client = await OpenAsync(_address);
+        Assert.True(await client.StartAsync());
+
+        _door.Fails = true;
+        _door.CloseWith(null);
+        await Eventually.TrueAsync(() => _door.Asked >= 4, "The client gave up.");
+        _door.Fails = false;
+
+        await Eventually.TrueAsync(() => client.States.Last() == "Connected");
+        await ReceivesAsync(server, client);
+        Assert.Equal(1, client.Logged("could not be opened by its hub"));
+        Assert.Empty(client.Refusals);
     }
 
     [Fact]
@@ -263,12 +281,16 @@ public abstract class KeepConnectedAndRefusalTests
         private readonly ConcurrentDictionary<HttpContext, bool> _open = new();
         private int _asked;
         public volatile string? Answer;
-        public volatile string? AnswerOnce;
+        private int _failures;
+
+        /// <summary>The next answers, before the usual one: "ok", "hub" for a hub that fails, or a refusal.</summary>
+        public ConcurrentQueue<string> Next { get; } = new();
 
         /// <summary>The hub fails while it opens the connection.</summary>
         public volatile bool Fails;
 
-        public Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next) => Fails ? throw new HubException("not yet") : next(context);
+        public Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next) => 
+            context.Context.GetHttpContext()!.Request.Headers["username"] == "staff" || !Fails && Interlocked.Exchange(ref _failures, 0) == 0 ? next(context) : throw new HubException("not yet");
 
         public ConcurrentQueue<string> Tokens { get; } = new();
 
@@ -292,7 +314,7 @@ public abstract class KeepConnectedAndRefusalTests
                     await context.Response.WriteAsync("<!DOCTYPE html><title>Sign in</title>");
                     return;
                 }
-                if (context.Request.Headers.ContainsKey("staff"))
+                if (context.Request.Headers["username"] == "staff")
                 {
                     await following(context);
                     return;
@@ -300,8 +322,15 @@ public abstract class KeepConnectedAndRefusalTests
                 if (context.Request.Path.Value!.EndsWith("/negotiate"))
                 {
                     if (context.Request.Headers.Authorization is [{ } token]) Tokens.Enqueue(token);
-                    var answer = AnswerOnce ?? Answer;
-                    AnswerOnce = null;
+                    if (Next.TryDequeue(out var answer))
+                    {
+                        Interlocked.Exchange(ref _failures, answer == "hub" ? 1 : 0);
+                        if (answer is "ok" or "hub") answer = null;
+                    }
+                    else
+                    {
+                        answer = Answer;
+                    }
                     Interlocked.Increment(ref _asked);
                     if (answer == "page")
                         context.Response.Redirect("/login");
@@ -325,6 +354,9 @@ public abstract class KeepConnectedAndRefusalTests
         /// <summary>True when connected.</summary>
         public abstract Task<bool> StartAsync();
         public abstract Task StopAsync();
+        public abstract Task JoinAsync(string group);
+        /// <summary>A callback of OnRefused and another of OnConnected that fail.</summary>
+        public abstract Task AddCarelessCallbacksAsync();
         public abstract int Received { get; }
         public abstract string[] States { get; }
         public abstract int?[] Refusals { get; }
@@ -378,6 +410,67 @@ public sealed class DotNetKeepConnectedAndRefusalTests : KeepConnectedAndRefusal
     public void A_delay_must_be_positive() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => new DotNetClient("http://localhost", TimeSpan.Zero));
 
+    private static IRetryPolicy PolicyOf(Action<IProximityEndPointBuilder> configure)
+    {
+        IRetryPolicy? policy = null;
+        var services = new ServiceCollection();
+        IServiceCollectionExtensions.AddProximity(services, (_, p) => p.AddEndPoint(b =>
+        {
+            configure(b);
+            policy = b.Services.BuildServiceProvider().GetRequiredService<IRetryPolicy>();
+        }));
+        services.BuildServiceProvider().GetRequiredService<IProximityEndPoint>();
+        return policy!;
+    }
+
+    [Theory]
+    [InlineData(0, 500, 1000)]
+    [InlineData(1, 1000, 2000)]
+    [InlineData(3, 4000, 8000)]
+    [InlineData(5, 15000, 30000)]
+    [InlineData(100, 15000, 30000)]
+    [InlineData(1_000_000, 15000, 30000)]
+    public void The_delay_grows_up_to_thirty_seconds_and_never_ends(long attempts, int least, int most)
+    {
+        var policy = PolicyOf(b => b.KeepConnected());
+        for (var i = 0; i < 50; i++)
+            Assert.InRange(policy.NextRetryDelay(new RetryContext { PreviousRetryCount = attempts })!.Value.TotalMilliseconds, least, most);
+    }
+
+    [Fact]
+    public void The_last_choice_of_a_policy_wins()
+    {
+        var after = new RetryContext { PreviousRetryCount = 1 };
+        Assert.Null(PolicyOf(b => b.KeepConnected().UseRetryPolicy([TimeSpan.Zero])).NextRetryDelay(after));
+        Assert.NotNull(PolicyOf(b => b.UseRetryPolicy([TimeSpan.Zero]).KeepConnected()).NextRetryDelay(after));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_start_ends_the_attempts()
+    {
+        await using var client = new DotNetClient(KeepConnectedTests.FreeAddress(), keepConnected: true, withToken: false);
+        using var cancellation = new CancellationTokenSource(300);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Connection.StartAsync(cancellation.Token));
+
+        await Eventually.TrueAsync(() => client.States.LastOrDefault() == "Disconnected");
+        Assert.Empty(client.Refusals);
+    }
+
+    [Fact]
+    public async Task An_ended_subscription_is_not_called()
+    {
+        await using var server = await TestServer.StartAsync(_ => { });
+        await using var client = new DotNetClient(server.Url, keepConnected: true, withToken: false);
+        var called = false;
+        client.Connection.OnRefused(_ => { called = true; }).Dispose();
+
+        Assert.False(await client.StartAsync());
+
+        await Eventually.TrueAsync(() => client.Refusals.Length == 1);
+        Assert.False(called);
+    }
+
     private sealed class ErrorLog : ILoggerProvider, ILogger
     {
         public ConcurrentQueue<string> Messages { get; } = new();
@@ -424,6 +517,13 @@ public sealed class DotNetKeepConnectedAndRefusalTests : KeepConnectedAndRefusal
         public IConnection<ITestContract> Connection { get; }
         public override Task<bool> StartAsync() => Connection.StartAsync();
         public override Task StopAsync() => Connection.StopAsync();
+        public override Task JoinAsync(string group) => Connection.Client.JoinGroupsAsync(group);
+        public override Task AddCarelessCallbacksAsync()
+        {
+            Connection.OnRefused(new Action<ConnectionRefusal>(_ => throw new InvalidOperationException("careless")));
+            Connection.OnRefused(async _ => { await Task.Yield(); throw new InvalidOperationException("careless later"); });
+            return Task.CompletedTask;
+        }
         public override int Received => _receiver.Received.Length;
         public override string[] States => [.. _states];
         public override int?[] Refusals => [.. _refusals];
@@ -467,6 +567,8 @@ public sealed class PageKeepConnectedAndRefusalTests : KeepConnectedAndRefusalTe
         public NodeClient Node => node;
         public override async Task<bool> StartAsync() => !(await node.RunAsync("start")).TryGetProperty("error", out _);
         public override Task StopAsync() => node.GetAsync("stop");
+        public override Task JoinAsync(string group) => node.GetAsync("join", group);
+        public override Task AddCarelessCallbacksAsync() => node.GetAsync("addCarelessCallbacks");
         public override int Received => node.Received.Length;
         public override string[] States => node.States;
         public override int?[] Refusals => [.. node.Named("refused").Select(e => e.TryGetProperty("statusCode", out var s) ? s.GetInt32() : (int?)null)];

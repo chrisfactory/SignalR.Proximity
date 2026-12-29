@@ -18,6 +18,8 @@ export declare class Retries implements IRetryPolicy {
     private readonly _policy;
     /** SignalR closes the connection instead of trying again while the connection does it. */
     paused: boolean;
+    /** SignalR is bringing the connection back after a cut, and has not been told to give up. */
+    isReturning: boolean;
     /** The server does not accept the connection. */
     onRefused: (refusal: ConnectionRefusal, isStart: boolean, isLast: boolean) => void;
     /** What nothing else would tell. */

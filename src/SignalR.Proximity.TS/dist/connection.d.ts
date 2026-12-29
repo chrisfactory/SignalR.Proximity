@@ -55,9 +55,9 @@ export declare class ProximityConnection<TContract extends object> {
     /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */
     stop(): Promise<void>;
     private _stop;
+    /** @param isOpen SignalR has already opened the connection again: the first attempt starts from there. */
     private _attempt;
     private _run;
-    /** @param isBack SignalR has already opened the connection again: the first attempt starts from there. */
     private _tryUntilReady;
     /**
      * Waits until the server can reach the connection, then joins its groups again.
