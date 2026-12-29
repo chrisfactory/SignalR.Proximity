@@ -139,6 +139,20 @@ app.MapProximity<IMyNotificationContract>(p => p
 ```
 When one group of a `JoinGroupsAsync` call is refused, none is joined and the call fails with a `HubException`.
 
+### Ending the connections of a user
+A connection keeps the identity it had when it was opened, even after a sign-out. Cut the connections of the user when a session ends, or when an account is blocked:
+```csharp
+app.MapGet("/logout", async (HttpContext http, IProximityConnections connections) =>
+{
+    await http.SignOutAsync();
+    await connections.DisconnectUserAsync(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+});
+```
+The name is the one given by the `IUserIdProvider` of the application. All the contracts are concerned; the local connections of the program are not.
+
+- **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance, before calling `DisconnectUserAsync`.
+- **Only the server that receives the call cuts its connections.** With several servers, each one has to be told.
+
 ## Where the hub is
 The code that uses a contract does not know where the hub is. Only the registration changes:
 ```csharp

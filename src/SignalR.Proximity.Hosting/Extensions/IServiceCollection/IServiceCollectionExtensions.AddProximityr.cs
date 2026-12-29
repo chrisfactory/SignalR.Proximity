@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.SignalR;
+﻿using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -21,6 +22,9 @@ namespace SignalR.Proximity.Hosting
             source.TryAddSingleton<ProximityHubRegistry>();
             source.Configure<HubOptions>(o => o.AddFilter<ProximityHubServices>());
             source.TryAddSingleton<ProximityHubServices>();
+            source.TryAddSingleton<ProximityConnections>();
+            source.TryAddSingleton<IProximityConnections>(p => p.GetRequiredService<ProximityConnections>());
+            source.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, ProximityConnections>(p => p.GetRequiredService<ProximityConnections>()));
             source.TryAddSingleton<LocalConnections>();
             source.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LocalConnections>(p => p.GetRequiredService<LocalConnections>()));
             return source;

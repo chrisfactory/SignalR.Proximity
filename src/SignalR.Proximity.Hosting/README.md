@@ -19,6 +19,15 @@ app.MapProximity<IChat>(p => p
    .RequireAuthorization();
 ```
 
+A connection outlives the session that opened it. After a sign-out, or to block an account, cut the ones of the user with `IProximityConnections`:
+```csharp
+app.MapGet("/logout", async (HttpContext http, IProximityConnections connections) =>
+{
+    await http.SignOutAsync();
+    await connections.DisconnectUserAsync(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+});
+```
+
 The program that hosts the hub can send and receive too, without going through the network:
 ```csharp
 using SignalR.Proximity;
