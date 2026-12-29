@@ -113,7 +113,8 @@ namespace Microsoft.AspNetCore.Builder
         private static HubEndpointConventionBuilder InnerMapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration? config, Action<IProximityHubBuilder>? configureOptions)
         where TProximityHub : ProximityHub<TContract>
         {
-            var proximityBuilder = builder.ServiceProvider.GetRequiredService<IProximityHubBuilder<TProximityHub, TContract>>();
+            var proximityBuilder = builder.ServiceProvider.GetService<IProximityHubBuilder<TProximityHub, TContract>>()
+                ?? throw new InvalidOperationException($"MapProximity<{typeof(TContract).Name}>() needs the services of the hub: add services.AddProximity(), without argument, from SignalR.Proximity.Hosting. The one that takes a function only adds an end point.");
             proximityBuilder.UseEndpointRouteBuilder(builder);
             if (config != null) 
                 proximityBuilder.Services.Configure<ProximityConfigurationCore>(config); 
