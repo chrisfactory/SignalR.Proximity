@@ -18,7 +18,7 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: '10.0.x'
+        dotnet-version: '11.0.x'
 
     - name: Create NuGet Package
       run: dotnet pack -c Release 
@@ -64,7 +64,7 @@ jobs:
       working-directory: ./src/SignalR.Proximity.TS
       run: |
         npm install
-        npm version ${{ github.event.release.tag_name }} --no-git-tag-version
+        npm version ${{ github.event.release.tag_name }} --no-git-tag-version --allow-same-version
         npm run build
         npm publish --access public
       env:

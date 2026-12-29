@@ -1,0 +1,40 @@
+name: Bug
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version of SignalR.Proximity
+      placeholder: 11.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - .NET client
+        - Server (Hosting)
+        - TypeScript client
+        - TypeScript generator
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The contract and the few lines that send or receive are often enough.
+      render: csharp
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error or logs
+      render: text

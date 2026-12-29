@@ -1,7 +1,16 @@
 {
   "name": "@signalr-proximity/client",
-  "version": "1.0.0",
-  "description": "SignalR Proximity Client for TypeScript/JavaScript",
+  "version": "11.0.0",
+  "description": "TypeScript client of SignalR.Proximity: typed SignalR messaging from .NET contracts, without writing a hub.",
+  "homepage": "https://github.com/chrisfactory/SignalR.Proximity#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chrisfactory/SignalR.Proximity.git",
+    "directory": "src/SignalR.Proximity.TS"
+  },
+  "bugs": {
+    "url": "https://github.com/chrisfactory/SignalR.Proximity/issues"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -11,16 +20,20 @@
   "keywords": [
     "signalr",
     "proximity",
-    "proxy",
-    "typescript"
+    "typescript",
+    "realtime",
+    "websocket",
+    "messaging",
+    "aspnetcore",
+    "dotnet"
   ],
-  "author": "",
+  "author": "Christophe Ohl",
   "license": "MIT",
   "peerDependencies": {
     "@microsoft/signalr": "^8.0.0 || ^9.0.0 || >=10.0.0"
   },
   "devDependencies": {
     "typescript": "^5.3.3",
-    "@microsoft/signalr": "^10.0.0"
+    "@microsoft/signalr": "^11.0.0"
   }
 }

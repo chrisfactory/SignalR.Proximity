@@ -1,0 +1,19 @@
+<Project>
+  <!-- What every package says on nuget.org. Each project adds its description and its own tags. -->
+  <PropertyGroup>
+    <Version>11.0.0</Version>
+    <Authors>Christophe Ohl</Authors>
+    <Company>Chrisfactory</Company>
+    <Copyright>Copyright (c) 2021 chrisfactory</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/chrisfactory/SignalR.Proximity</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/chrisfactory/SignalR.Proximity</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageIcon>proximity-128.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <CommonTags>signalr;realtime;websocket;messaging;notifications;aspnetcore</CommonTags>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+  </PropertyGroup>
+</Project>

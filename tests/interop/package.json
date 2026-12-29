@@ -9,7 +9,7 @@
     "test": "npm run build:client && npm run typecheck && npm run bundle"
   },
   "dependencies": {
-    "@microsoft/signalr": "^10.0.0",
+    "@microsoft/signalr": "^11.0.0",
     "@signalr-proximity/client": "file:../../src/SignalR.Proximity.TS"
   },
   "devDependencies": {

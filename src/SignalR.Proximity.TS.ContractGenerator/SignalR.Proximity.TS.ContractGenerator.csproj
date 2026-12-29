@@ -9,7 +9,6 @@
 		<SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
 		<NoWarn>$(NoWarn);CS1591;RS2008;NU5100;NU5128</NoWarn>
 
-
 		<SignAssembly>False</SignAssembly>
 		<AssemblyOriginatorKeyFile>..\..\Key.snk</AssemblyOriginatorKeyFile>
 		<Nullable>enable</Nullable>
@@ -18,19 +17,9 @@
 
 		<IsPackable>true</IsPackable>
 		<PackageId>SignalR.Proximity.TS.ContractGenerator</PackageId>
-		<Version>1.0.7</Version>
-		<Authors>Christophe Ohl</Authors>
-		<Company>Chrisfactory</Company>
-		<PackageDescription>.Generate TS Contracts from DotNet contracts!</PackageDescription>
-		<RepositoryUrl>https://github.com/chrisfactory/SignalR.Proximity</RepositoryUrl>
+		<PackageDescription>Writes the TypeScript of SignalR.Proximity contracts at each build: the interfaces, their types and the names of the messages, for @signalr-proximity/client.</PackageDescription>
+		<PackageTags>$(CommonTags);typescript;codegen;source-generator;contract</PackageTags>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
-		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<PublishRepositoryUrl>true</PublishRepositoryUrl>
-		<EmbedUntrackedSources>true</EmbedUntrackedSources>
-		<IncludeSymbols>true</IncludeSymbols>
-		<PackageIcon>proximity-128.png</PackageIcon>
-		<PackageProjectUrl>https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/</PackageProjectUrl>
-		<RepositoryType>nuget.org</RepositoryType>
 		<EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
 		<EnableNETAnalyzers>True</EnableNETAnalyzers>
 		<AnalysisLevel>latest</AnalysisLevel>
@@ -54,21 +43,5 @@
 	<ItemGroup>
 		<ProjectReference Include="..\SignalR.Proximity.TS.ContractGenerator.Tasks\SignalR.Proximity.TS.ContractGenerator.Tasks.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
 	</ItemGroup>
-
-
-	<ItemGroup>
-		<None Include="..\..\proximity-128.png">
-			<Pack>True</Pack>
-			<PackagePath>\</PackagePath>
-		</None>
-		<None Include="..\..\README.md" Pack="true" PackagePath="\" />
-	</ItemGroup>
-	<ItemGroup>
-		<PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.102">
-			<PrivateAssets>all</PrivateAssets>
-			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-		</PackageReference>
-	</ItemGroup>
-
 
 </Project>

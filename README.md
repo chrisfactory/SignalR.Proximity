@@ -1,25 +1,79 @@
 # SignalR.Proximity
 
-SignalR.Proximity is a .Net library 
- 
+**SignalR without writing a hub.** A plain C# interface is the contract: senders call its methods, receivers implement it. No hub class, no method names in strings, and the same code whether the hub is on the network or in your own program.
 
-## Usage 
-Instantiate connexions
+- **Typed**: the compiler checks what you send and what you receive.
+- **Targeted**: all, others, users, groups or one connection.
+- **.NET and TypeScript**: the TypeScript of a contract is generated at each build.
+- **Ordered**: what a connection sends arrives in the order of the calls, and errors are never silent.
+
+## Packages
+
+| Package | Install it in |
+|---|---|
+| [SignalR.Proximity](https://www.nuget.org/packages/SignalR.Proximity/) | the .NET applications that send or receive |
+| [SignalR.Proximity.Hosting](https://www.nuget.org/packages/SignalR.Proximity.Hosting/) | the ASP.NET Core application that hosts the hub |
+| [SignalR.Proximity.TS.ContractGenerator](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/) | the project of the contracts, for TypeScript clients |
+| [@signalr-proximity/client](https://www.npmjs.com/package/@signalr-proximity/client) (npm) | the TypeScript or JavaScript applications |
+
+Version 11 needs .NET 11, version 10 needs .NET 10.
+
+## Quick start
+**1. The contract**, shared by everyone. Its methods return `void`.
 ```csharp
+public interface IChat
+{
+    void Say(string from, string text);
+}
+```
+**2. The server**
+```bash
+dotnet add package SignalR.Proximity.Hosting
+```
+```csharp
+using SignalR.Proximity.Hosting;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSignalR();
+builder.Services.AddProximity();
+
+var app = builder.Build();
+app.MapProximity<IChat>();
+app.Run();
+```
+**3. A client**
+```bash
+dotnet add package SignalR.Proximity
+```
+```csharp
+using Microsoft.Extensions.DependencyInjection;
 using SignalR.Proximity;
 
-var cnx = endPointProvider.Connect<IMyNotificationContract>();
+var services = new ServiceCollection();
+services.AddProximity((_, p) => p.AddEndPoint("https://localhost:5001"));
+var endPoint = services.BuildServiceProvider().GetRequiredService<IProximityEndPoint>();
+
+var cnx = endPoint.Connect<IChat>();
+cnx.Client.Attach(new Screen());                                     // receive
 await cnx.StartAsync();
+await cnx.Notifier.ToAll().NotifyAsync(t => t.Say("Ada", "hello"));  // send
+Console.ReadLine();
+await cnx.StopAsync();
+
+class Screen : IChat
+{
+    public void Say(string from, string text) => Console.WriteLine($"{from}: {text}");
+}
 ```
-Send messages
+Complete applications, ASP.NET Core, WPF and React, are in the [samples](https://github.com/chrisfactory/SignalR.Proximity/tree/master/sample).
+
+## Sending
+Choose who receives, then call the contract:
 ```csharp
-await cnx.Notifier.ToAll().NotifyAsync(t=> t.MyNotification("hello word"));
-//or
-await cnx.Notifier
-         //Define here your target scope
-         .ToGroups("My groupe","Auther Groupe","...") 
-         //'t' is an proxy instance of IMyNotificationContract 
-         .NotifyAsync(t => t.MyNotification("hello word"));
+await cnx.Notifier.ToAll().NotifyAsync(t => t.MyNotification("hello"));
+await cnx.Notifier.ToOthers().NotifyAsync(t => t.MyNotification("hello"));
+await cnx.Notifier.ToUsers("ada", "grace").NotifyAsync(t => t.MyNotification("hello"));
+await cnx.Notifier.ToGroups("red", "blue").NotifyAsync(t => t.MyNotification("hello"));
 ```
 Everything a connection sends leaves in the order of the calls, one notification at a time. Two ways to send:
 ```csharp
@@ -37,22 +91,21 @@ await cnx.StartAsync(config => config.Notifier.SetLogger(error => { /* in the ba
 ```
 Without any logger, they go to `System.Diagnostics.Trace`. `StopAsync` first sends what is left, until its cancellation token, or until nothing has left for five seconds; a program that ends without it loses it. No more than 10,000 notifications can wait: the next ones are errors.
 
-Receive messages
+## Receiving
 ```csharp
-using SignalR.Proximity;
-
-public class SampleClass : IMyNotificationContract
+public class Inbox : IMyNotificationContract
 {
-  ...
-  cnx.Client.Attach(this);
-  await cnx.Client.JoinGroupsAsync("My groupe");
-  ..
-  public void MyNotification(string message)
-  {
-      //Receive message callback here!
-  }
+    public void MyNotification(string message) { /* a message has arrived */ }
 }
+
+var inbox = new Inbox();
+cnx.Client.Attach(inbox);
+await cnx.Client.JoinGroupsAsync("red");    // once the connection is started
+...
+await cnx.Client.QuitGroupsAsync("red");
+cnx.Client.Dettach(inbox);
 ```
+
 ## Server: who may speak
 ```csharp
 builder.Services.AddSignalR();
@@ -91,8 +144,8 @@ Everywhere else, the same `IProximityEndPoint`:
 var cnx = endPoint.Connect<IMyNotificationContract>();
 await cnx.StartAsync();                      // once the hub is mapped
 cnx.Client.Attach(this);
-await cnx.Client.JoinGroupsAsync("My groupe");
-await cnx.Notifier.ToGroups("My groupe").NotifyAsync(t => t.MyNotification("hello word"));
+await cnx.Client.JoinGroupsAsync("red");
+await cnx.Notifier.ToGroups("red").NotifyAsync(t => t.MyNotification("hello"));
 ```
 A local connection is a participant like the others: it has a `ConnectionId`, `ToAll` comes back to it, `ToOthers` does not, and it goes through the same serialization, so two participants never share an object. The differences:
 - it is trusted: `ReceiveOnly` and `UseGroupPolicy` do not apply to it. A remote application server gets the same rights from its identity, see above;
@@ -174,27 +227,36 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
 - `NotifyAsync` waits for the end of an `async` action, then sends its calls together. An `async void` method is refused.
 
-Go to [samples](https://github.com/chrisfactory/SignalR.Proximity/tree/master/sample) for more details..
-## Contributing
-Working progress..
+## Help
+- A question or a bug: [open an issue](https://github.com/chrisfactory/SignalR.Proximity/issues).
+- A vulnerability: [report it in private](https://github.com/chrisfactory/SignalR.Proximity/security/advisories/new), not in an issue.
+- What changed: [releases](https://github.com/chrisfactory/SignalR.Proximity/releases).
 
-How to get it
---------------------------------
+## Contributing
+Open an issue before a large change. To build and test, with the .NET 11 SDK and Node.js 22:
+```bash
+npm --prefix tests/interop ci
+npm --prefix tests/interop test
+dotnet test tests/SignalR.Proximity.Tests
+```
+
+## How to get it
 Use NuGet Package Manager to install the package or use any of the following commands in NuGet Package Manager Console.
- 
-[![Nuget.org client](http://img.shields.io/nuget/v/SignalR.Proximity.svg)](https://www.nuget.org/packages/SignalR.Proximity/)
-```	
+
+[![Nuget.org client](https://img.shields.io/nuget/v/SignalR.Proximity.svg)](https://www.nuget.org/packages/SignalR.Proximity/)
+```
 PM> Install-Package SignalR.Proximity
 ```
-[![Nuget.org web app](http://img.shields.io/nuget/v/SignalR.Proximity.Hosting.svg)](https://www.nuget.org/packages/SignalR.Proximity.Hosting/)
-```	 
+[![Nuget.org web app](https://img.shields.io/nuget/v/SignalR.Proximity.Hosting.svg)](https://www.nuget.org/packages/SignalR.Proximity.Hosting/)
+```
 PM> Install-Package SignalR.Proximity.Hosting
 ```
-[![Nuget.org TS Generator](http://img.shields.io/nuget/v/SignalR.Proximity.TS.ContractGenerator.svg)](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/)
+[![Nuget.org TS Generator](https://img.shields.io/nuget/v/SignalR.Proximity.TS.ContractGenerator.svg)](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/)
 ```
 PM> Install-Package SignalR.Proximity.TS.ContractGenerator
 ```
 For TypeScript/React clients:
+
 [![npm version](https://img.shields.io/npm/v/@signalr-proximity/client)](https://www.npmjs.com/package/@signalr-proximity/client)
 ```bash
 npm install @signalr-proximity/client
@@ -203,5 +265,6 @@ npm install @signalr-proximity/client
 [![CI status](https://github.com/chrisfactory/SignalR.Proximity/workflows/CI/badge.svg)](https://github.com/chrisfactory/SignalR.Proximity/actions/workflows/ci-build-analysis.yml?query=branch%3Amaster)
 
 [![Publish status](https://github.com/chrisfactory/SignalR.Proximity/workflows/publish-nuget/badge.svg)](https://github.com/chrisfactory/SignalR.Proximity/actions/workflows/release.yml)
+
 ## License
-[MIT](https://choosealicense.com/licenses/mit/)
+[MIT](https://github.com/chrisfactory/SignalR.Proximity/blob/master/LICENSE)
