@@ -6,21 +6,10 @@
     <LangVersion>latest</LangVersion>
     <AssemblyOriginatorKeyFile>..\..\Key.snk</AssemblyOriginatorKeyFile>
 
- 
     <PackageId>SignalR.Proximity</PackageId>
-    <Version>11.0.0</Version>
-    <Authors>Christophe Ohl</Authors>
-    <Company>Chrisfactory</Company>
-    <PackageDescription>.Net SignalR Without Hub Implementations!</PackageDescription>
-    <RepositoryUrl>https://github.com/chrisfactory/SignalR.Proximity</RepositoryUrl>
+    <PackageDescription>Typed SignalR messaging without writing a hub: a C# interface is the contract, senders call it, receivers implement it. The .NET client, for a hub on the network or in the same program.</PackageDescription>
+    <PackageTags>$(CommonTags);client;rpc;contract</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <EmbedUntrackedSources>true</EmbedUntrackedSources>
-    <IncludeSymbols>true</IncludeSymbols>
-    <PackageIcon>proximity-128.png</PackageIcon>
-    <PackageProjectUrl>https://www.nuget.org/packages/SignalR.Proximity/</PackageProjectUrl>
-    <RepositoryType>nuget.org</RepositoryType>
     <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
     <EnableNETAnalyzers>True</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel> 
@@ -29,19 +18,8 @@
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Common" Version="11.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" /> 
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" /> 
-    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.101">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>  
   </ItemGroup>
   <ItemGroup> 
     <ProjectReference Include="..\SignalR.Proximity.Core\SignalR.Proximity.Core.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="..\..\proximity-128.png">
-      <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
-    </None>
-    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>
