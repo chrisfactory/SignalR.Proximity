@@ -11,6 +11,12 @@ namespace SignalR.Proximity.Hosting
     {
         public static readonly ProximityHubOptions Default = new ProximityHubOptions();
 
+        public static readonly ProximityHubOptions Closed = new ProximityHubOptions
+        {
+            NotifyPolicy = _ => false,
+            GroupPolicy = _ => new ValueTask<bool>(false),
+        };
+
         /// <summary>Tells who may notify. Null when every client may.</summary>
         public Func<HubCallerContext, bool>? NotifyPolicy { get; set; }
 

@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using System;
 using System.Threading.Tasks;
 
 namespace SignalR.Proximity.Hosting
@@ -8,7 +10,7 @@ namespace SignalR.Proximity.Hosting
     /// Represents a Proximity hub.
     /// </summary>
     /// <typeparam name="TContract">The contract type.</typeparam>
-    public class ProximityHub<TContract> : Hub
+    public class ProximityHub<TContract> : Hub, IProximityHub
     {
         /// <summary>
         /// Interacts with the hub.
@@ -19,8 +21,13 @@ namespace SignalR.Proximity.Hosting
         public virtual Task Interact(ProximityHubRequest request, object[] metaArgs) =>
             this.ResolveInteractAsync(request, metaArgs, ContractMethods<TContract>.ByKey, Options);
 
+        IServiceProvider? IProximityHub.Services { get; set; }
+
+        // A transport may hide the endpoint: the rules are then those of the hub, never none.
         private ProximityHubOptions Options =>
-            Context.GetHttpContext()?.GetEndpoint()?.Metadata.GetMetadata<ProximityHubOptions>() ?? ProximityHubOptions.Default;
+            Context.GetHttpContext()?.GetEndpoint()?.Metadata.GetMetadata<ProximityHubOptions>()
+            ?? ((IProximityHub)this).Services?.GetService<ProximityHubRegistry>()?.FindOptions(GetType())
+            ?? ProximityHubOptions.Default;
 
         //public override Task OnConnectedAsync()
         //{

@@ -22,6 +22,10 @@ namespace SignalR.Proximity
                 {
                     return false;
                 }
+                catch (HubNotMappedException)
+                {
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     context.RetryReason = ex;

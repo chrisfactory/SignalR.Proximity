@@ -1,5 +1,7 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace SignalR.Proximity.Hosting
 {
@@ -16,6 +18,11 @@ namespace SignalR.Proximity.Hosting
         public static IServiceCollection AddProximity(this IServiceCollection source)
         {
             source.TryAddTransient(typeof(IProximityHubBuilder<,>), typeof(ProximityHubBuilder<,>));
+            source.TryAddSingleton<ProximityHubRegistry>();
+            source.Configure<HubOptions>(o => o.AddFilter<ProximityHubServices>());
+            source.TryAddSingleton<ProximityHubServices>();
+            source.TryAddSingleton<LocalConnections>();
+            source.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LocalConnections>(p => p.GetRequiredService<LocalConnections>()));
             return source;
         }
     }

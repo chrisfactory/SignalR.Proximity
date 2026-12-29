@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -39,6 +40,28 @@ public class PermissionTests
         Assert.Contains("clients only receive", error.Message);
         await Task.Delay(Eventually.Quiet);
         Assert.Empty(receiver.Received);
+    }
+
+    [Fact]
+    public async Task Rules_still_apply_when_the_transport_hides_the_endpoint()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.ReceiveOnly().UseGroupPolicy(_ => false)), s =>
+            s.AddSingleton<IUserIdProvider, EndpointEraser>());
+        var raw = await server.ConnectRawAsync<ITestContract>();
+        var client = await server.ConnectAsync<ITestContract>();
+
+        await Assert.ThrowsAsync<HubException>(() => SendAsync(raw, TextKey, "Notify.All", "forged"));
+        await Assert.ThrowsAsync<HubException>(() => client.Client.JoinGroupsAsync("g"));
+    }
+
+    /// <summary>Stands for a transport that builds its own HttpContext, as a hosted SignalR service does.</summary>
+    private sealed class EndpointEraser : IUserIdProvider
+    {
+        public string? GetUserId(HubConnectionContext connection)
+        {
+            connection.GetHttpContext()!.SetEndpoint(null);
+            return null;
+        }
     }
 
     [Fact]
