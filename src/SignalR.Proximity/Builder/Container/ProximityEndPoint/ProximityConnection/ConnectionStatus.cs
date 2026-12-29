@@ -45,8 +45,9 @@ namespace SignalR.Proximity
                     Tell(refusal);
         }
 
-        /// <summary>The server no longer has the hub, for now.</summary>
-        public void Missing(Exception error) => _queue.Report($"The server does not find the hub of {_queue.Contract}.", error);
+        /// <param name="message">Where {0} is the contract.</param>
+        /// <param name="error">The reason.</param>
+        public void Report(string message, Exception? error) => _queue.Report(string.Format(message, _queue.Contract), error);
 
         private void Tell(ConnectionRefusal refusal)
         {

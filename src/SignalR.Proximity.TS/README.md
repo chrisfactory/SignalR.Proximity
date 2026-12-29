@@ -106,6 +106,7 @@ cnx.onRefused(refusal => { if (refusal.statusCode === 401) location.href = "/log
 - After a cut, `keepConnected()` stops too, after one more attempt for a first 401: the session may just have been renewed. By default, the attempts go on until the last delay, and the refusal is told once.
 - A 404 after a successful connection is a server being replaced: it goes to the logger once, and the client waits.
 - Without any `onRefused`, a refusal after a cut goes to the logger.
+- An error of your own `accessTokenFactory`, or of the hub while it opens the connection, is not a refusal: it goes to the logger once, and the attempts go on.
 
 `start()` starts anew: join the groups again. When a page skips the negotiation of SignalR, or is redirected to another site, the browser hides the reason: a refusal then looks like an absent server.
 

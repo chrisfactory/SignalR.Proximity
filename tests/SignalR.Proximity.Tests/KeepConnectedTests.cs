@@ -94,14 +94,14 @@ public class KeepConnectedTests
 
         // What a proxy answers while the server is being replaced.
         var absent = await StartServerAsync(withHub: false);
-        await Eventually.TrueAsync(() => node.Errors.Any(e => e.Contains("The server does not find the hub of proximity.tests.contracts.itestcontract")));
+        await Eventually.TrueAsync(() => node.Errors.Any(e => e.Contains("The server does not find the hub: proximity.tests.contracts.itestcontract")));
         await Task.Delay(500);
         await absent.DisposeAsync();
         await using var next = await StartServerAsync();
 
         await Eventually.TrueAsync(() => _visits.OfNode == 2);
         await ReceivesAsync(next, node);
-        Assert.Single(node.Errors, e => e.Contains("The server does not find the hub of"));
+        Assert.Single(node.Errors, e => e.Contains("The server does not find the hub"));
     }
 
     [Fact]

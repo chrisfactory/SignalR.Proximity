@@ -141,7 +141,7 @@ await cnx.StartAsync();   // lasts until the server is there; false when it refu
 | is absent, restarting, too slow (5xx, 429) | never gives up, at most 30 seconds between two attempts | gives up after the last delay |
 | refuses: 401, 403, 404 before any connection, a page to sign in instead of an answer | calls `OnRefused`, then stops | calls `OnRefused` once, and goes on |
 
-A refusal comes from the authorizations of the server: a hub without `RequireAuthorization()` never answers 401 nor 403. `refusal.StatusCode` tells which one. After a cut, the first 401 is followed by one more attempt, for a session that the application has just renewed. A 404 after a successful connection is a server being replaced: the client waits for it. Without any `OnRefused`, a refusal goes to the logger.
+A refusal comes from the authorizations of the server: a hub without `RequireAuthorization()` never answers 401 nor 403. `refusal.StatusCode` tells which one. After a cut, the first 401 is followed by one more attempt, for a session that the application has just renewed. A 404 after a successful connection is a server being replaced: the client waits for it. Without any `OnRefused`, a refusal goes to the logger. An error of your own `AccessTokenProvider`, or of the hub while it opens the connection (`OnConnectedAsync`), is not a refusal: it goes to the logger once, and the attempts go on.
 
 `UseRetryPolicy` takes your own delays instead. When the negotiation of SignalR is skipped, a refusal cannot be told from an absent server.
 

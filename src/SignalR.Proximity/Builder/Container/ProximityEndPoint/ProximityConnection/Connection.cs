@@ -81,10 +81,11 @@ namespace SignalR.Proximity
 
         public async Task<bool> StartAsync(CancellationToken cancellationToken = default)
         {
+            var lastStop = _connector.LastStop;
             // Otherwise this start would find the connection still open, then lose it. Whoever stops it has the error of the stop.
             await _stopping.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             cancellationToken.ThrowIfCancellationRequested();
-            return await _connector.StartAsync(cancellationToken).ConfigureAwait(false);
+            return await _connector.StartAsync(lastStop, cancellationToken).ConfigureAwait(false);
         }
 
         public Task StopAsync(CancellationToken cancellationToken = default) => _stopping = SendThenStopAsync(_connector.Stopping(), cancellationToken);

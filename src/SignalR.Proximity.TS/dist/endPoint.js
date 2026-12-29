@@ -61,6 +61,8 @@ export class ProximityEndPoint {
             url += `?username=${encodeURIComponent(this._userName)}`;
         }
         const retries = new Retries(this._retryPolicy);
+        if (options.accessTokenFactory)
+            options.accessTokenFactory = retries.watch(options.accessTokenFactory);
         const builder = new HubConnectionBuilder().withUrl(url, options).withAutomaticReconnect(retries);
         if (typeof this._logger === "object")
             builder.configureLogging(this._logger);

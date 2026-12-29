@@ -26,7 +26,7 @@ if (keepConnected) endPoint.keepConnected(100);
 const delays: number[] | null = keepConnected ? null : JSON.parse(process.argv[3] || "null");
 if (delays) endPoint.withAutomaticReconnect(delays);
 let tokens = 0;
-if (process.argv[8]) endPoint.configureConnection(o => o.accessTokenFactory = () => `t${++tokens}`);
+if (process.argv[8]) endPoint.configureConnection(o => o.accessTokenFactory = () => ++tokens > Number(process.argv[8]) ? `t${tokens}` : JSON.parse("<html>"));
 const logger = process.argv[4];
 if (logger === "function") endPoint.withLogger(error => emit("logged", { message: error.message }));
 if (logger === "logger") endPoint.withLogger({ log: (level, message) => emit("logged", { level, message }) });

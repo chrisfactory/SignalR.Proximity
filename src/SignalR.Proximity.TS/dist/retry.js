@@ -26,19 +26,43 @@ export class Retries {
         this.paused = false;
         /** The server does not accept the connection. */
         this.onRefused = () => { };
-        /** The server no longer has the hub, for now. */
-        this.onMissing = () => { };
+        /** What nothing else would tell. */
+        this.onProblem = () => { };
         this._wasConnected = false;
         this._toldRefused = false;
-        this._toldMissing = false;
+        this._told = new Set();
         this._unauthorized = false;
     }
     /** A start, or a cut. */
     begin() {
-        this._toldRefused = this._toldMissing = this._unauthorized = false;
+        this._toldRefused = this._unauthorized = false;
+        this._told.clear();
     }
     connected() {
         this._wasConnected = true;
+    }
+    /** The server accepted an attempt, then its hub failed, or did not answer. */
+    notOpened(error) {
+        this._report("The server accepts the connection, but it could not be opened by its hub", error);
+    }
+    /** The application gives the token itself: its error is not an answer of the hub, whatever it looks like. */
+    watch(getToken) {
+        return async () => {
+            this._tokenError = undefined;
+            try {
+                return await getToken();
+            }
+            catch (error) {
+                this._tokenError = { error };
+                throw error;
+            }
+        };
+    }
+    /** Once per start or cut. */
+    _report(message, error) {
+        if (!this._told.has(message))
+            this.onProblem(message, error);
+        this._told.add(message);
     }
     nextRetryDelayInMilliseconds(context) {
         if (this.paused)
@@ -51,15 +75,19 @@ export class Retries {
     }
     /** The delay before the next attempt, null to give up. */
     next(context, isStart) {
+        const token = this._tokenError;
+        if (token) {
+            this._tokenError = undefined;
+            this._report("The access token could not be obtained", token.error);
+            return this._policy.nextRetryDelayInMilliseconds(context);
+        }
         const refusal = refusalOf(context.retryReason);
         if (!refusal)
             return this._policy.nextRetryDelayInMilliseconds(context);
         const keeps = this._policy instanceof KeepConnectedPolicy;
         // The hub was there: the server is being replaced.
         if (refusal.statusCode === 404 && this._wasConnected && (keeps || !isStart)) {
-            if (!this._toldMissing)
-                this.onMissing(refusal.error);
-            this._toldMissing = true;
+            this._report("The server does not find the hub", refusal.error);
             return this._policy.nextRetryDelayInMilliseconds(context);
         }
         if (keeps && !isStart && refusal.statusCode === 401 && !this._unauthorized) {

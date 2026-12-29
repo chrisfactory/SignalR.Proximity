@@ -38,7 +38,7 @@ export class ProximityConnection<TContract extends object> {
         this._groups = new JoinedGroups(this._link);
         this.notifier = createNotifier(this._link, contract);
         this.client = new ProximityClient(hubConnection, contract, this._groups);
-        _retries.onMissing = error => report(`The server does not find the hub of ${contract.path}.`, error);
+        _retries.onProblem = (message, error) => report(`${message}: ${contract.path}.`, error);
         _retries.onRefused = (refusal, isStart, isLast) => this._status.refused(refusal, isLast, () => {
             // Whoever starts the connection has the error.
             if (!isStart) report(`The server refuses the connection of ${contract.path}.`, refusal.error);
@@ -154,14 +154,17 @@ export class ProximityConnection<TContract extends object> {
     private async _tryUntilReady(isBack: boolean, stopped: AbortSignal): Promise<void> {
         const start = Date.now();
         for (let previousRetryCount = 0; ; previousRetryCount++) {
+            let isOpen = false;
             try {
                 if (!isBack || previousRetryCount > 0) await this.hubConnection.start();
+                isOpen = true;
                 stopped.throwIfAborted();
                 await unlessAborted(this._reach(isBack || previousRetryCount > 0), stopped);
                 return;
             } catch (error) {
                 // What is left still has to be sent: stop() closes the connection.
                 stopped.throwIfAborted();
+                if (isOpen) this._retries.notOpened(error);
                 await this.hubConnection.stop().catch(() => { });
                 stopped.throwIfAborted();
                 const delay = this._retries.next({ previousRetryCount, elapsedMilliseconds: Date.now() - start, retryReason: error as Error }, !isBack);

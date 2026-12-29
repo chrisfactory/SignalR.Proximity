@@ -28,11 +28,12 @@ export class Retries implements IRetryPolicy {
     paused = false;
     /** The server does not accept the connection. */
     onRefused: (refusal: ConnectionRefusal, isStart: boolean, isLast: boolean) => void = () => { };
-    /** The server no longer has the hub, for now. */
-    onMissing: (error: Error) => void = () => { };
+    /** What nothing else would tell. */
+    onProblem: (message: string, error: unknown) => void = () => { };
     private _wasConnected = false;
     private _toldRefused = false;
-    private _toldMissing = false;
+    private readonly _told = new Set<string>();
+    private _tokenError?: { error: unknown };
     private _unauthorized = false;
 
     constructor(private readonly _policy: IRetryPolicy) {
@@ -40,11 +41,36 @@ export class Retries implements IRetryPolicy {
 
     /** A start, or a cut. */
     begin(): void {
-        this._toldRefused = this._toldMissing = this._unauthorized = false;
+        this._toldRefused = this._unauthorized = false;
+        this._told.clear();
     }
 
     connected(): void {
         this._wasConnected = true;
+    }
+
+    /** The server accepted an attempt, then its hub failed, or did not answer. */
+    notOpened(error: unknown): void {
+        this._report("The server accepts the connection, but it could not be opened by its hub", error);
+    }
+
+    /** The application gives the token itself: its error is not an answer of the hub, whatever it looks like. */
+    watch(getToken: () => string | Promise<string>): () => Promise<string> {
+        return async () => {
+            this._tokenError = undefined;
+            try {
+                return await getToken();
+            } catch (error) {
+                this._tokenError = { error };
+                throw error;
+            }
+        };
+    }
+
+    /** Once per start or cut. */
+    private _report(message: string, error: unknown): void {
+        if (!this._told.has(message)) this.onProblem(message, error);
+        this._told.add(message);
     }
 
     nextRetryDelayInMilliseconds(context: RetryContext): number | null {
@@ -57,13 +83,18 @@ export class Retries implements IRetryPolicy {
 
     /** The delay before the next attempt, null to give up. */
     next(context: RetryContext, isStart: boolean): number | null {
+        const token = this._tokenError;
+        if (token) {
+            this._tokenError = undefined;
+            this._report("The access token could not be obtained", token.error);
+            return this._policy.nextRetryDelayInMilliseconds(context);
+        }
         const refusal = refusalOf(context.retryReason);
         if (!refusal) return this._policy.nextRetryDelayInMilliseconds(context);
         const keeps = this._policy instanceof KeepConnectedPolicy;
         // The hub was there: the server is being replaced.
         if (refusal.statusCode === 404 && this._wasConnected && (keeps || !isStart)) {
-            if (!this._toldMissing) this.onMissing(refusal.error);
-            this._toldMissing = true;
+            this._report("The server does not find the hub", refusal.error);
             return this._policy.nextRetryDelayInMilliseconds(context);
         }
         if (keeps && !isStart && refusal.statusCode === 401 && !this._unauthorized) {

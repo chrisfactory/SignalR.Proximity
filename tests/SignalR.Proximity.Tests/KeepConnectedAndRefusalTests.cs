@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -17,10 +18,10 @@ public abstract class KeepConnectedAndRefusalTests
     private readonly string _address = KeepConnectedTests.FreeAddress();
     private readonly Door _door = new();
 
-    private protected abstract Task<Client> OpenAsync(string address, bool keepConnected = true, bool withToken = false);
+    private protected abstract Task<Client> OpenAsync(string address, bool keepConnected = true, bool withToken = false, int badTokens = 0);
 
     private Task<TestServer> StartServerAsync() =>
-        TestServer.StartAsync(e => e.MapProximity<ITestContract>(), s => s.AddSingleton<IStartupFilter>(_door), address: _address);
+        TestServer.StartAsync(e => e.MapProximity<ITestContract>(), s => { s.AddSingleton<IStartupFilter>(_door); s.AddSignalR(o => o.AddFilter(_door)); }, address: _address);
 
     private static async Task ReceivesAsync(TestServer server, Client client)
     {
@@ -28,6 +29,13 @@ public abstract class KeepConnectedAndRefusalTests
         var sender = await server.ConnectAsync<ITestContract>(configure: b => b.Services.AddSingleton<Action<Microsoft.AspNetCore.Http.Connections.Client.HttpConnectionOptions>>(o => o.Headers["staff"] = "yes"));
         await sender.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("x"));
         await Eventually.TrueAsync(() => client.Received > before, "Nothing was received.");
+    }
+
+    /// <summary>The changes of state are told in the background.</summary>
+    private static async Task StatesAsync(Client client, params string[] states)
+    {
+        await Eventually.TrueAsync(() => client.States.Length >= states.Length);
+        Assert.Equal(states, client.States);
     }
 
     private async Task NoMoreRequestAsync()
@@ -74,7 +82,7 @@ public abstract class KeepConnectedAndRefusalTests
         await Eventually.TrueAsync(() => client.Refusals.Length == 1);
         Assert.Equal([status], client.Refusals);
         Assert.Equal(1, _door.Asked);
-        Assert.Equal(["Connecting", "Disconnected"], client.States);
+        await StatesAsync(client, "Connecting", "Disconnected");
         await NoMoreRequestAsync();
 
         _door.Answer = null;
@@ -99,7 +107,7 @@ public abstract class KeepConnectedAndRefusalTests
         await NoMoreRequestAsync();
         Assert.Equal([status], client.Refusals);
         Assert.Equal(attempts, _door.Asked);
-        Assert.Equal(["Connecting", "Connected", "Reconnecting", "Disconnected"], client.States);
+        await StatesAsync(client, "Connecting", "Connected", "Reconnecting", "Disconnected");
 
         _door.Answer = null;
         Assert.True(await client.StartAsync());
@@ -156,7 +164,7 @@ public abstract class KeepConnectedAndRefusalTests
         Assert.False(await started);
         await NoMoreRequestAsync();
         Assert.Empty(client.Refusals);
-        Assert.Equal(["Connecting", "Disconnected"], client.States);
+        await StatesAsync(client, "Connecting", "Disconnected");
     }
 
     [Fact]
@@ -203,13 +211,64 @@ public abstract class KeepConnectedAndRefusalTests
         await Eventually.TrueAsync(() => client.Refusals.Length == 1);
     }
 
+    [Fact]
+    public async Task A_token_that_cannot_be_obtained_is_not_a_refusal()
+    {
+        await using var server = await StartServerAsync();
+        await using var client = await OpenAsync(_address, withToken: true, badTokens: 3);
+
+        Assert.True(await client.StartAsync());
+
+        Assert.Empty(client.Refusals);
+        Assert.Equal(1, client.Logged("access token"));
+    }
+
+    [Fact]
+    public async Task A_hub_that_fails_to_open_the_connection_is_logged_once_and_waited_for()
+    {
+        await using var server = await StartServerAsync();
+        _door.Fails = true;
+        await using var client = await OpenAsync(_address);
+        var started = client.StartAsync();
+        await Eventually.TrueAsync(() => _door.Asked >= 4);
+        Assert.Equal(1, client.Logged("could not be opened by its hub"));
+
+        _door.Fails = false;
+
+        Assert.True(await started);
+        await ReceivesAsync(server, client);
+        Assert.Equal(1, client.Logged("could not be opened by its hub"));
+    }
+
+    [Fact]
+    public async Task The_last_call_wins_when_stopping_and_starting_quickly()
+    {
+        await using var server = await StartServerAsync();
+        await using var client = await OpenAsync(_address);
+        Assert.True(await client.StartAsync());
+
+        var first = client.StopAsync();
+        var start = client.StartAsync();
+        var last = client.StopAsync();
+        await Task.WhenAll(first, start, last);
+
+        Assert.False(await start);
+        await Task.Delay(Eventually.Quiet);
+        await Eventually.TrueAsync(() => client.States.Last() == "Disconnected");
+    }
+
     /// <summary>Stands before the hub, and answers in its place.</summary>
-    private sealed class Door : IStartupFilter
+    private sealed class Door : IStartupFilter, IHubFilter
     {
         private readonly ConcurrentDictionary<HttpContext, bool> _open = new();
         private int _asked;
         public volatile string? Answer;
         public volatile string? AnswerOnce;
+
+        /// <summary>The hub fails while it opens the connection.</summary>
+        public volatile bool Fails;
+
+        public Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next) => Fails ? throw new HubException("not yet") : next(context);
 
         public ConcurrentQueue<string> Tokens { get; } = new();
 
@@ -276,7 +335,8 @@ public abstract class KeepConnectedAndRefusalTests
 
 public sealed class DotNetKeepConnectedAndRefusalTests : KeepConnectedAndRefusalTests
 {
-    private protected override Task<Client> OpenAsync(string address, bool keepConnected = true, bool withToken = false) => Task.FromResult<Client>(new DotNetClient(address, keepConnected, withToken));
+    private protected override Task<Client> OpenAsync(string address, bool keepConnected = true, bool withToken = false, int badTokens = 0) =>
+        Task.FromResult<Client>(new DotNetClient(address, keepConnected ? TimeSpan.FromMilliseconds(100) : null, withToken, true, badTokens));
 
     [Fact]
     public async Task A_start_from_the_callback_is_a_new_one()
@@ -289,6 +349,7 @@ public sealed class DotNetKeepConnectedAndRefusalTests : KeepConnectedAndRefusal
         Assert.False(await client.StartAsync());
 
         Assert.False(await again.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Eventually.TrueAsync(() => client.States.Length >= 4);
         Assert.Equal(["Connecting", "Disconnected", "Connecting", "Disconnected"], client.States.Take(4));
         await client.DisposeAsync();
     }
@@ -302,6 +363,15 @@ public sealed class DotNetKeepConnectedAndRefusalTests : KeepConnectedAndRefusal
         Assert.False(await client.StartAsync());
 
         await Eventually.TrueAsync(() => client.Logged("The server refuses the connection of") == 1);
+    }
+
+    [Fact]
+    public async Task A_very_long_server_timeout_is_accepted()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        await using var client = new DotNetClient(server.Url, TimeSpan.FromMilliseconds(100), serverTimeout: TimeSpan.FromDays(60));
+
+        Assert.True(await client.StartAsync().WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     [Fact]
@@ -328,20 +398,23 @@ public sealed class DotNetKeepConnectedAndRefusalTests : KeepConnectedAndRefusal
         public DotNetClient(string address, bool keepConnected, bool withToken, bool follows = true)
             : this(address, keepConnected ? TimeSpan.FromMilliseconds(100) : null, withToken, follows) { }
 
-        public DotNetClient(string address, TimeSpan? maxDelay, bool withToken = false, bool follows = true)
+        public DotNetClient(string address, TimeSpan? maxDelay, bool withToken = false, bool follows = true, int badTokens = 0, TimeSpan? serverTimeout = null)
         {
             var services = new ServiceCollection();
             services.AddLogging(l => l.AddProvider(_log));
             IServiceCollectionExtensions.AddProximity(services, (_, p) => p.AddEndPoint(b =>
             {
                 b.UseUrlBase(address);
+                if (serverTimeout != null) b.ConfigureHubConnectionBuilder(h => h.WithServerTimeout(serverTimeout.Value));
                 if (maxDelay != null) b.KeepConnected(maxDelay);
                 else b.UseRetryPolicy([.. Delays.Select(d => TimeSpan.FromMilliseconds(d))]);
             }));
             var tokens = 0;
             Connection = services.BuildServiceProvider().GetRequiredService<IProximityEndPoint>().Connect<ITestContract>(o =>
             {
-                if (withToken) o.AccessTokenProvider = () => Task.FromResult<string?>($"t{Interlocked.Increment(ref tokens)}");
+                if (withToken) o.AccessTokenProvider = () => Interlocked.Increment(ref tokens) is var n && n > badTokens
+                    ? Task.FromResult<string?>($"t{n}")
+                    : throw new HttpRequestException("no token", null, HttpStatusCode.NotFound);
             });
             Connection.Client.Attach(_receiver);
             Connection.OnStateChanged(s => _states.Enqueue(s.ToString()));
@@ -361,8 +434,8 @@ public sealed class DotNetKeepConnectedAndRefusalTests : KeepConnectedAndRefusal
 
 public sealed class PageKeepConnectedAndRefusalTests : KeepConnectedAndRefusalTests
 {
-    private protected override async Task<Client> OpenAsync(string address, bool keepConnected = true, bool withToken = false) =>
-        new PageClient(await NodeClient.StartAsync(address, keepConnected, delays: keepConnected ? null : Client.Delays, waits: true, withToken: withToken));
+    private protected override async Task<Client> OpenAsync(string address, bool keepConnected = true, bool withToken = false, int badTokens = 0) =>
+        new PageClient(await NodeClient.StartAsync(address, keepConnected, delays: keepConnected ? null : Client.Delays, waits: true, badTokens: withToken ? badTokens : null));
 
     [Fact]
     public async Task Without_callback_a_refusal_after_a_cut_is_logged()

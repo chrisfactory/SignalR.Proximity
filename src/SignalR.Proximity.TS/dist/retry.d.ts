@@ -20,16 +20,23 @@ export declare class Retries implements IRetryPolicy {
     paused: boolean;
     /** The server does not accept the connection. */
     onRefused: (refusal: ConnectionRefusal, isStart: boolean, isLast: boolean) => void;
-    /** The server no longer has the hub, for now. */
-    onMissing: (error: Error) => void;
+    /** What nothing else would tell. */
+    onProblem: (message: string, error: unknown) => void;
     private _wasConnected;
     private _toldRefused;
-    private _toldMissing;
+    private readonly _told;
+    private _tokenError?;
     private _unauthorized;
     constructor(_policy: IRetryPolicy);
     /** A start, or a cut. */
     begin(): void;
     connected(): void;
+    /** The server accepted an attempt, then its hub failed, or did not answer. */
+    notOpened(error: unknown): void;
+    /** The application gives the token itself: its error is not an answer of the hub, whatever it looks like. */
+    watch(getToken: () => string | Promise<string>): () => Promise<string>;
+    /** Once per start or cut. */
+    private _report;
     nextRetryDelayInMilliseconds(context: RetryContext): number | null;
     /** The delay before the next attempt, null to give up. */
     next(context: RetryContext, isStart: boolean): number | null;

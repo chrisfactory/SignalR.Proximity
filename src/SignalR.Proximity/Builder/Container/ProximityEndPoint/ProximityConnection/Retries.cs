@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using System;
 using System.Net;
+using System.Threading.Tasks;
 
 namespace SignalR.Proximity
 {
@@ -16,6 +17,9 @@ namespace SignalR.Proximity
         private bool _wasConnected;
         private bool _toldRefused;
         private bool _toldMissing;
+        private bool _toldNotOpened;
+        private bool _toldToken;
+        private volatile Exception? _tokenError;
         private bool _unauthorized;
 
         public Retries(IRetryPolicy policy, ConnectionStatus status)
@@ -28,9 +32,34 @@ namespace SignalR.Proximity
         public bool Paused { get => _paused; set => _paused = value; }
 
         /// <summary>A start, or a cut.</summary>
-        public void Begin() => _toldRefused = _toldMissing = _unauthorized = false;
+        public void Begin() => _toldRefused = _toldMissing = _toldNotOpened = _toldToken = _unauthorized = false;
 
         public void Connected() => _wasConnected = true;
+
+        /// <summary>The server accepted an attempt, then its hub failed, or did not answer. Nothing else would tell it.</summary>
+        public void NotOpened(Exception? error) => Report(ref _toldNotOpened, "The server accepts the connection of {0}, but it could not be opened by its hub.", error);
+
+        /// <summary>The application gives the token itself: its error is not an answer of the hub, whatever it looks like.</summary>
+        public Func<Task<string?>> Watch(Func<Task<string?>> getToken) => async () =>
+        {
+            _tokenError = null;
+            try
+            {
+                return await getToken().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _tokenError = ex;
+                throw;
+            }
+        };
+
+        private void Report(ref bool told, string message, Exception? error)
+        {
+            if (!told)
+                _status.Report(message, error);
+            told = true;
+        }
 
         TimeSpan? IRetryPolicy.NextRetryDelay(RetryContext retryContext)
         {
@@ -46,15 +75,19 @@ namespace SignalR.Proximity
         /// <summary>The delay before the next attempt, null to give up.</summary>
         public TimeSpan? Next(RetryContext context, bool isStart)
         {
+            if (_tokenError is { } tokenError)
+            {
+                _tokenError = null;
+                Report(ref _toldToken, "The connection of {0} could not obtain its access token.", tokenError);
+                return _policy.NextRetryDelay(context);
+            }
             var refusal = ConnectionRefusal.Of(context.RetryReason);
             if (refusal == null)
                 return _policy.NextRetryDelay(context);
             // The hub was there: the server is being replaced.
             if (refusal.StatusCode == HttpStatusCode.NotFound && _wasConnected)
             {
-                if (!_toldMissing)
-                    _status.Missing(refusal.Error);
-                _toldMissing = true;
+                Report(ref _toldMissing, "The server does not find the hub of {0}.", refusal.Error);
                 return _policy.NextRetryDelay(context);
             }
             if (_policy is KeepConnectedPolicy)

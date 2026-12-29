@@ -77,6 +77,11 @@ namespace SignalR.Proximity
                 builder.WithUrl(GetHubUrl(_config.UrlBase, pattern), _configureHttpConnection);
             _customConfigHub?.Invoke(builder);
             ChooseFormat(builder);
+            builder.Services.PostConfigure<HttpConnectionOptions>(o =>
+            {
+                if (o.AccessTokenProvider is { } getToken)
+                    o.AccessTokenProvider = _retries.Watch(getToken);
+            });
             _transport?.Configure<TContract>(builder, pattern, _configureHttpConnection); // last: it has the final say
 
             return builder;
