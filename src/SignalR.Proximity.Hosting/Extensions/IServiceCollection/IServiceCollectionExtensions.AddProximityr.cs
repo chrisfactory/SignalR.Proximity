@@ -22,9 +22,9 @@ namespace SignalR.Proximity.Hosting
             source.TryAddSingleton<ProximityHubRegistry>();
             source.Configure<HubOptions>(o => o.AddFilter<ProximityHubServices>());
             source.TryAddSingleton<ProximityHubServices>();
-            source.TryAddSingleton<ProximityConnections>();
-            source.TryAddSingleton<IProximityConnections>(p => p.GetRequiredService<ProximityConnections>());
-            source.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, ProximityConnections>(p => p.GetRequiredService<ProximityConnections>()));
+            source.TryAddSingleton<ConnectionRegistry>();
+            source.TryAddSingleton<IProximityConnections, ProximityConnections>();
+            source.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, RequestStartFilter>());
             source.TryAddSingleton<LocalConnections>();
             source.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LocalConnections>(p => p.GetRequiredService<LocalConnections>()));
             return source;

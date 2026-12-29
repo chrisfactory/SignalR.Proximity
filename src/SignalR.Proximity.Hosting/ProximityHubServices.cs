@@ -14,9 +14,9 @@ namespace SignalR.Proximity.Hosting
 
     internal sealed class ProximityHubServices : IHubFilter
     {
-        private readonly ProximityConnections _connections;
+        private readonly ConnectionRegistry _registry;
 
-        public ProximityHubServices(ProximityConnections connections) => _connections = connections;
+        public ProximityHubServices(ConnectionRegistry registry) => _registry = registry;
 
         public ValueTask<object?> InvokeMethodAsync(HubInvocationContext invocationContext, Func<HubInvocationContext, ValueTask<object?>> next)
         {
@@ -29,7 +29,7 @@ namespace SignalR.Proximity.Hosting
         public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
         {
             if (context.Hub is IProximityHub)
-                _connections.Opened(context.Context);
+                _registry.Opened(context.Context);
             try
             {
                 await next(context);
@@ -37,14 +37,14 @@ namespace SignalR.Proximity.Hosting
             catch
             {
                 // SignalR closes the connection without calling OnDisconnectedAsync.
-                _connections.Closed(context.Context);
+                _registry.Closed(context.Context);
                 throw;
             }
         }
 
         public Task OnDisconnectedAsync(HubLifetimeContext context, Exception? exception, Func<HubLifetimeContext, Exception?, Task> next)
         {
-            _connections.Closed(context.Context);
+            _registry.Closed(context.Context);
             return next(context, exception);
         }
     }
