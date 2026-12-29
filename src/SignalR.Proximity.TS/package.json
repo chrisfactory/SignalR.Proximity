@@ -1,6 +1,6 @@
 {
   "name": "@signalr-proximity/client",
-  "version": "1.0.0",
+  "version": "11.0.0",
   "description": "SignalR Proximity Client for TypeScript/JavaScript",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

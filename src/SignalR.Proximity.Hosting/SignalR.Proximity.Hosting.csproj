@@ -10,7 +10,7 @@
 
     <IsPackable>true</IsPackable>
     <PackageId>SignalR.Proximity.Hosting</PackageId>
-    <Version>1.0.6</Version>
+    <Version>11.0.0</Version>
     <Authors>Christophe Ohl</Authors>
     <Company>Chrisfactory</Company>
     <PackageDescription>.Net SignalR Without Hub Implementations!</PackageDescription>
@@ -39,7 +39,7 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.102">
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.405">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
