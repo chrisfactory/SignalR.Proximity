@@ -42,12 +42,12 @@ public sealed class TestServer : IAsyncDisposable
     public string Url { get; }
     public IServiceProvider Services => _app.Services;
 
-    public static async Task<TestServer> StartAsync(Action<IEndpointRouteBuilder> map, Action<IServiceCollection>? services = null, HubLocation location = HubLocation.Remote, ILoggerProvider? logs = null)
+    public static async Task<TestServer> StartAsync(Action<IEndpointRouteBuilder> map, Action<IServiceCollection>? services = null, HubLocation location = HubLocation.Remote, ILoggerProvider? logs = null, string address = "http://127.0.0.1:0")
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         if (logs != null) builder.Logging.AddProvider(logs);
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.WebHost.UseUrls(address);
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<IUserIdProvider, QueryUserIdProvider>();
         Hosting.IServiceCollectionExtensions.AddProximity(builder.Services);

@@ -13,18 +13,21 @@ internal sealed class NodeClient : IAsyncDisposable
 
     private NodeClient(Process process) => _process = process;
 
+    /// <summary>What Node wrote to its error output.</summary>
+    public string[] Errors => [.. _errors];
+
     /// <summary>Messages received by the attached handler: { method, args }.</summary>
     public JsonElement[] Received => [.. _events.Where(e => e.GetProperty("event").GetString() == "received")];
 
     /// <summary>Values that the handler read through the generated types.</summary>
     public string[] Read => [.. _events.Where(e => e.GetProperty("event").GetString() == "read").Select(e => e.GetProperty("value").GetString()!)];
 
-    public static async Task<NodeClient> StartAsync(string baseUrl)
+    public static async Task<NodeClient> StartAsync(string baseUrl, bool keepConnected = false)
     {
         var directory = Repository.PathOf("InteropDirectory");
         var script = Path.Combine(directory, "out", "client.mjs");
         Assert.True(File.Exists(script), $"{script} is missing: run 'npm ci' then 'npm test' in tests/interop first.");
-        var process = Process.Start(new ProcessStartInfo("node", [script, baseUrl])
+        var process = Process.Start(new ProcessStartInfo("node", [script, baseUrl, keepConnected ? "keepConnected" : ""])
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -39,6 +42,14 @@ internal sealed class NodeClient : IAsyncDisposable
         process.BeginErrorReadLine();
         await client.WaitAsync("ready");
         return client;
+    }
+
+    /// <summary>Runs a command that must succeed, and returns its result as text.</summary>
+    public async Task<string> GetAsync(string command, params object?[] args)
+    {
+        var done = await RunAsync(command, args);
+        Assert.False(done.TryGetProperty("error", out var error), $"{command}: {error}");
+        return done.TryGetProperty("result", out var result) ? result.ToString() : "";
     }
 
     /// <summary>Runs a command of the script and waits for its result.</summary>

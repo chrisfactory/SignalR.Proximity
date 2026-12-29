@@ -1,0 +1,113 @@
+using System.Net;
+using System.Net.Sockets;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using Proximity.Tests.Contracts;
+using SignalR.Proximity.Hosting;
+
+namespace SignalR.Proximity.Tests;
+
+/// <summary>A page that stays connected while the server comes and goes, always at the same address.</summary>
+public class KeepConnectedTests
+{
+    private readonly string _address = FreeAddress();
+    private readonly Visits _visits = new();
+
+    private Task<TestServer> StartServerAsync(bool withHub = true) =>
+        TestServer.StartAsync(e => { if (withHub) e.MapProximity<ITestContract>(); }, s => s.AddSingleton<IUserIdProvider>(_visits), address: _address);
+
+    private static async Task ReceivesAsync(TestServer server, NodeClient node)
+    {
+        var before = node.Received.Length;
+        await (await server.ConnectAsync<ITestContract>()).Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("x"));
+        await Eventually.TrueAsync(() => node.Received.Length > before);
+    }
+
+    [Fact]
+    public async Task A_page_comes_back_when_the_server_does()
+    {
+        var server = await StartServerAsync();
+        await using var node = await NodeClient.StartAsync(_address, keepConnected: true);
+        await node.GetAsync("started");
+        await ReceivesAsync(server, node);
+        await server.DisposeAsync();
+
+        // More than ten attempts, when the default rule gives up after four.
+        await Task.Delay(1500);
+        Assert.Equal("Reconnecting", await node.GetAsync("state"));
+
+        await using var next = await StartServerAsync();
+        await Eventually.TrueAsync(() => _visits.OfNode == 2);
+        await ReceivesAsync(next, node);
+    }
+
+    [Fact]
+    public async Task A_page_that_starts_before_the_server_ends_up_connected()
+    {
+        await using var node = await NodeClient.StartAsync(_address, keepConnected: true);
+        await Task.Delay(1000);
+
+        await using var server = await StartServerAsync();
+
+        await node.GetAsync("started");
+        await ReceivesAsync(server, node);
+    }
+
+    [Fact]
+    public async Task Stopping_ends_the_attempts()
+    {
+        await using var node = await NodeClient.StartAsync(_address, keepConnected: true);
+        await Task.Delay(300);
+
+        await node.GetAsync("stop");
+
+        Assert.Contains("stopped while it was starting", (await node.RunAsync("started")).GetProperty("error").GetString());
+        await using var server = await StartServerAsync();
+        await Task.Delay(1000);
+        Assert.Equal(0, _visits.OfNode);
+        Assert.Equal("Disconnected", await node.GetAsync("state"));
+    }
+
+    [Fact]
+    public async Task A_refusal_ends_the_attempts_and_is_an_error()
+    {
+        await using var server = await StartServerAsync(withHub: false);
+        await using var node = await NodeClient.StartAsync(_address, keepConnected: true);
+
+        Assert.Contains("'404'", (await node.RunAsync("started")).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task A_refusal_after_a_cut_ends_the_attempts_and_is_logged()
+    {
+        var server = await StartServerAsync();
+        await using var node = await NodeClient.StartAsync(_address, keepConnected: true);
+        await node.GetAsync("started");
+        await server.DisposeAsync();
+
+        await using var next = await StartServerAsync(withHub: false);
+
+        await Eventually.TrueAsync(() => node.Errors.Any(e => e.Contains("The server refuses the connection of proximity.tests.contracts.itestcontract")));
+        Assert.Equal("Disconnected", await node.GetAsync("state"));
+    }
+
+    private static string FreeAddress()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return $"http://{listener.LocalEndpoint}";
+    }
+
+    private sealed class Visits : IUserIdProvider
+    {
+        private int _ofNode;
+        public int OfNode => _ofNode;
+
+        public string? GetUserId(HubConnectionContext connection)
+        {
+            if (connection.GetHttpContext()!.Request.Query["username"] == "node") Interlocked.Increment(ref _ofNode);
+            return null;
+        }
+    }
+}

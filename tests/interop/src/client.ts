@@ -20,7 +20,10 @@ const handler: ITestContract = {
     Inherited: received("Inherited"),
 };
 
-const connection = new ProximityEndPoint(process.argv[2]).withUserName("node").connect(testContract);
+const endPoint = new ProximityEndPoint(process.argv[2]).withUserName("node");
+const keepConnected = process.argv[3] === "keepConnected";
+if (keepConnected) endPoint.keepConnected(100);
+const connection = endPoint.connect(testContract);
 connection.client.attach(handler);
 
 const notifier = connection.notifier.toAll();
@@ -29,18 +32,22 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     send: (method: keyof ITestContract, ...args: unknown[]) => (notifier[method] as (...a: unknown[]) => unknown)(...args),
     attach: () => connection.client.attach(handler),
     detach: () => connection.client.detach(handler),
+    started: () => starting,
+    stop: () => connection.stop(),
+    state: () => connection.hubConnection.state,
     attachIncomplete: () => connection.client.attach({} as ITestContract),
     sendStep: () => notifier.Move(step),
 };
 
-await connection.start();
+const starting = connection.start();
+starting.catch(() => { }); // observed by the command "started"
+if (!keepConnected) await starting;
 emit("ready");
 
 for await (const line of createInterface({ input: process.stdin })) {
     const { id, command, args } = JSON.parse(line);
     try {
-        await commands[command](...args);
-        emit("done", { id });
+        emit("done", { id, result: await commands[command](...args) });
     } catch (error) {
         emit("done", { id, error: String(error) });
     }
