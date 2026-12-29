@@ -120,6 +120,7 @@ export class ProximityConnection<TContract extends object> {
             if (state === "Connecting") this._groups.forget();
             this._status.change(state);
             await this._tryUntilReady(state === "Reconnecting", stopped);
+            stopped.throwIfAborted(); // stopped just as the answer came
         } catch (error) {
             // Before telling it: the application may start again at once. Another start may already have replaced this one.
             if (!stopped.aborted) this._attempts = undefined;
