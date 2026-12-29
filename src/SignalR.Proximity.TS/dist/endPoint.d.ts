@@ -1,4 +1,4 @@
-import { IHttpConnectionOptions } from "@microsoft/signalr";
+import { IHttpConnectionOptions, IRetryPolicy } from "@microsoft/signalr";
 import { ProximityConnection } from "./connection";
 import { ProximityContract } from "./contract";
 /** A server that hosts the hubs of contracts. Its settings apply to the connections opened afterwards. */
@@ -6,15 +6,24 @@ export declare class ProximityEndPoint {
     private readonly _url;
     private readonly _options;
     private _userName?;
-    private _retryDelays?;
+    private _retryPolicy;
     /**
      * @param url The address of the server, without the path of a contract.
      */
     constructor(url: string);
     /** Sends this name in the "username" header and query string, for a server that reads it. It proves nothing. */
     withUserName(userName: string): this;
-    /** The delays, in milliseconds, before each attempt to come back after a cut. */
-    withAutomaticReconnect(retryDelays?: number[]): this;
+    /**
+     * Keeps trying for as long as the page is open, at the first start and after each cut.
+     * The attempts are more and more spaced out, and only end with stop() or when the server refuses the connection (401, 403, 404).
+     * @param maxDelay The longest delay between two attempts, in milliseconds.
+     */
+    keepConnected(maxDelay?: number): this;
+    /**
+     * Chooses when to try again, at the first start and after each cut. By default: at once, then after 2, 10 and 30 seconds.
+     * @param retry The delays before each attempt, in milliseconds, or a policy of SignalR.
+     */
+    withAutomaticReconnect(retry?: readonly number[] | IRetryPolicy): this;
     /** Changes the HTTP options of SignalR, such as accessTokenFactory. */
     configureConnection(configure: (options: IHttpConnectionOptions) => void): this;
     /**

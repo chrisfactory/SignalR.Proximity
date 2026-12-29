@@ -41,10 +41,17 @@ await cnx.stop();
 They belong to the end point, and apply to the connections opened afterwards:
 ```ts
 const endPoint = new ProximityEndPoint("https://hub.example")
-    .withAutomaticReconnect([0, 2000, 10000])                          // delays before each attempt, in milliseconds
+    .keepConnected()                                                   // never gives up
     .configureConnection(o => o.accessTokenFactory = () => getToken()) // the HTTP options of SignalR
     .withUserName("JohnDoe");                                          // "username" header and query string: proves nothing
 ```
+**Staying connected.** The same rule applies to the first `start()` and after each cut:
+- by default, the client tries at once, then after 2, 10 and 30 seconds, and gives up;
+- `keepConnected()` tries for as long as the page is open, at most 30 seconds apart. `await cnx.start()` then lasts until the server is there;
+- `withAutomaticReconnect` takes your own delays, or an `IRetryPolicy` of `@microsoft/signalr`.
+
+`stop()` ends the attempts. So does a refusal of the server (401, 403 or 404): `start()` fails, or the refusal is written to the console when it happens after a cut.
+
 `cnx.hubConnection` is the connection of SignalR, for what this library does not cover.
 
 ## More
