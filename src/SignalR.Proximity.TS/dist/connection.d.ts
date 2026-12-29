@@ -1,9 +1,9 @@
 import { HubConnection, IRetryPolicy } from "@microsoft/signalr";
-import { ProximityClient } from "./client";
-import { ProximityContract } from "./contract";
-import { Report } from "./log";
-import { ProximityNotifier } from "./notifier";
-import { ConnectionState } from "./status";
+import { ProximityClient } from "./client.js";
+import { ProximityContract } from "./contract.js";
+import { Report } from "./log.js";
+import { ProximityNotifier } from "./notifier.js";
+import { ConnectionState } from "./status.js";
 /** A connection bound to a contract. */
 export declare class ProximityConnection<TContract extends object> {
     /** The connection of SignalR, for what this library does not cover. */

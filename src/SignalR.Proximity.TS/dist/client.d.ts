@@ -1,6 +1,6 @@
 import type { HubConnection } from "@microsoft/signalr";
-import { ProximityContract } from "./contract";
-import type { JoinedGroups } from "./groups";
+import { ProximityContract } from "./contract.js";
+import type { JoinedGroups } from "./groups.js";
 /** Receives the messages of a contract. */
 export declare class ProximityClient<TContract extends object> {
     private readonly _connection;

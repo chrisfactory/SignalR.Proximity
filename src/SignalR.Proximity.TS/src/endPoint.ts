@@ -1,8 +1,8 @@
 import { HubConnectionBuilder, IHttpConnectionOptions, IRetryPolicy } from "@microsoft/signalr";
-import { ProximityConnection } from "./connection";
-import { ProximityContract } from "./contract";
-import { ProximityLogger, reportTo } from "./log";
-import { defaultDelays, endless, listOf, tellingRefusal, untilRefused } from "./retry";
+import { ProximityConnection } from "./connection.js";
+import { ProximityContract } from "./contract.js";
+import { ProximityLogger, reportTo } from "./log.js";
+import { defaultDelays, endless, listOf, tellingRefusal, untilRefused } from "./retry.js";
 
 /** A server that hosts the hubs of contracts. Its settings apply to the connections opened afterwards. */
 export class ProximityEndPoint {

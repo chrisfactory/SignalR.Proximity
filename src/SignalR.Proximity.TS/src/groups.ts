@@ -1,5 +1,5 @@
 import { HubConnectionState } from "@microsoft/signalr";
-import type { HubLink } from "./link";
+import type { HubLink } from "./link.js";
 
 /** The groups of a connection. The server forgets them when the connection is cut: this joins them again once it is back. */
 export class JoinedGroups {

@@ -1,4 +1,4 @@
-import type { HubLink } from "./link";
+import type { HubLink } from "./link.js";
 /** The groups of a connection. The server forgets them when the connection is cut: this joins them again once it is back. */
 export declare class JoinedGroups {
     private readonly _link;

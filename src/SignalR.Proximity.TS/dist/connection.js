@@ -1,12 +1,12 @@
 import { HubConnectionState } from "@microsoft/signalr";
-import { ProximityClient } from "./client";
-import { JoinedGroups } from "./groups";
-import { HubLink } from "./link";
-import { Reported } from "./log";
-import { createNotifier } from "./notifier";
-import { SendQueue } from "./queue";
-import { wait } from "./retry";
-import { ConnectionStatus } from "./status";
+import { ProximityClient } from "./client.js";
+import { JoinedGroups } from "./groups.js";
+import { HubLink } from "./link.js";
+import { Reported } from "./log.js";
+import { createNotifier } from "./notifier.js";
+import { SendQueue } from "./queue.js";
+import { wait } from "./retry.js";
+import { ConnectionStatus } from "./status.js";
 /** How long stop() waits when nothing leaves any more, in milliseconds. */
 const flushPatience = 5000;
 /** A connection bound to a contract. */
