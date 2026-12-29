@@ -99,6 +99,21 @@ public class LocalEndPointTests
     }
 
     [Fact]
+    public void Forgetting_the_services_of_the_hub_says_what_to_add()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddSignalR();
+        // The other AddProximity, which only adds the end point.
+        IServiceCollectionExtensions.AddProximity(builder.Services, (_, p) => p.AddLocalEndPoint());
+        using var app = (IDisposable)builder.Build();
+
+        var error = Assert.Throws<InvalidOperationException>(() => ((WebApplication)app).MapProximity<ITestContract>());
+
+        Assert.Contains("MapProximity<ITestContract>()", error.Message);
+        Assert.Contains("services.AddProximity(), without argument", error.Message);
+    }
+
+    [Fact]
     public async Task Two_hubs_for_a_contract_are_told_apart_by_their_pattern()
     {
         await using var server = await TestServer.StartAsync(e =>

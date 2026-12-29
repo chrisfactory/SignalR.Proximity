@@ -90,7 +90,7 @@ namespace SignalR.Proximity.Hosting
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var registry = _application.GetService<ProximityHubRegistry>()
-                    ?? throw new HubNotMappedException("The local end point needs services.AddProximity() and services.AddSignalR(), as any hub.");
+                    ?? throw new HubNotMappedException("The local end point needs the services of the hub: add services.AddSignalR() and services.AddProximity(), without argument, from SignalR.Proximity.Hosting.");
                 var hub = registry.Find(_contract, _pattern);
                 var stopping = _application.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
                 if (stopping.IsCancellationRequested)
