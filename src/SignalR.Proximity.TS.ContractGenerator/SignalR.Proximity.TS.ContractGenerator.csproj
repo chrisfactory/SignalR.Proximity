@@ -2,10 +2,12 @@
 
 	<PropertyGroup>
 		<TargetFramework>netstandard2.0</TargetFramework>
-		<EnforceExtendedAnalyzerRules>false</EnforceExtendedAnalyzerRules>
+		<EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
 		<IsRoslynComponent>true</IsRoslynComponent>
-		<!--<IncludeBuildOutput>false</IncludeBuildOutput>-->
-		<NoWarn>$(NoWarn);CS1591;RS2008</NoWarn>
+		<!-- Only an analyzer and a build task: nothing to reference. -->
+		<IncludeBuildOutput>false</IncludeBuildOutput>
+		<SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+		<NoWarn>$(NoWarn);CS1591;RS2008;NU5100;NU5128</NoWarn>
 
 
 		<SignAssembly>False</SignAssembly>
@@ -45,6 +47,12 @@
 
 	<ItemGroup>
 		<None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+		<None Include="build\SignalR.Proximity.TS.ContractGenerator.*" Pack="true" PackagePath="build" />
+		<None Include="..\SignalR.Proximity.TS.ContractGenerator.Tasks\bin\$(Configuration)\netstandard2.0\SignalR.Proximity.TS.ContractGenerator.Tasks.dll" Pack="true" PackagePath="tasks/netstandard2.0" Visible="false" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\SignalR.Proximity.TS.ContractGenerator.Tasks\SignalR.Proximity.TS.ContractGenerator.Tasks.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
 	</ItemGroup>
 
 

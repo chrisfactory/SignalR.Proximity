@@ -1,0 +1,19 @@
+<Project>
+
+  <!-- Gives a project of this repository what the package gives to its users. Not packed. -->
+  <Import Project="build\SignalR.Proximity.TS.ContractGenerator.props" />
+
+  <PropertyGroup>
+    <ProximityTypeScriptTasksAssembly>$(MSBuildThisFileDirectory)..\SignalR.Proximity.TS.ContractGenerator.Tasks\bin\$(Configuration)\netstandard2.0\SignalR.Proximity.TS.ContractGenerator.Tasks.dll</ProximityTypeScriptTasksAssembly>
+    <!-- In its own process, so that the task can be rebuilt. -->
+    <ProximityTypeScriptTaskFactory>TaskHostFactory</ProximityTypeScriptTaskFactory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)SignalR.Proximity.TS.ContractGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\SignalR.Proximity.TS.ContractGenerator.Tasks\SignalR.Proximity.TS.ContractGenerator.Tasks.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="build\SignalR.Proximity.TS.ContractGenerator.targets" />
+
+</Project>

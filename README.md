@@ -147,6 +147,19 @@ services.AddProximity((_, p) => p.AddEndPoint(b => b
 - `NotifyAsync` does not copy the objects: do not change one that you have just sent, use `NotifyAndWaitAsync` or send another. With JSON, the message leaves as it was at the time of the call.
 - All the participants of a contract must use the same protocol. SignalR does not translate between them: from a JSON client to a MessagePack one, messages are lost or arrive empty, without any error.
 
+## TypeScript contracts
+Install `SignalR.Proximity.TS.ContractGenerator` in the project of the contracts, and give each contract its file, relative to the C# file:
+```csharp
+[ProximityTypeScriptCodeSync("../my-app/src/IMyNotificationContract.ts")]
+public interface IMyNotificationContract { ... }
+```
+Each build writes the files that are missing or outdated, and fails when it cannot. The editor alone writes nothing.
+
+To check in a CI that the committed files are up to date, without writing them:
+```bash
+dotnet build -p:ProximityTypeScriptVerify=true
+```
+
 ## Migrating from 10.x
 .NET method names do not change on the wire, but the JSON of the arguments does:
 - TypeScript contracts with numbers, booleans, lists, arrays, nullable or nested types had wrong method names: they only worked from page to page. Regenerate them, and deploy the pages with the server;

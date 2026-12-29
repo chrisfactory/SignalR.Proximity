@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Reflection;
 using System.Text.Json;
 
 namespace SignalR.Proximity.Tests;
@@ -22,7 +21,7 @@ internal sealed class NodeClient : IAsyncDisposable
 
     public static async Task<NodeClient> StartAsync(string baseUrl)
     {
-        var directory = Path.GetFullPath(typeof(NodeClient).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "InteropDirectory").Value!.Replace('\\', '/'));
+        var directory = Repository.PathOf("InteropDirectory");
         var script = Path.Combine(directory, "out", "client.mjs");
         Assert.True(File.Exists(script), $"{script} is missing: run 'npm ci' then 'npm test' in tests/interop first.");
         var process = Process.Start(new ProcessStartInfo("node", [script, baseUrl])

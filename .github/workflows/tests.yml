@@ -27,9 +27,11 @@ jobs:
       with:
         node-version: '22.x'
 
-    # Building first writes the TypeScript contracts used by the interop client.
+    # Fails when a committed TypeScript contract is not the one of the C# contract.
     - name: Build
-      run: dotnet build tests/SignalR.Proximity.Tests
+      run: |
+        dotnet build tests/SignalR.Proximity.Tests -p:ProximityTypeScriptVerify=true
+        dotnet build sample/Net.Wpf/Samples.SignalR.Proximity.Contracts -p:ProximityTypeScriptVerify=true
 
     - name: Type-check and bundle the TypeScript client
       working-directory: ./tests/interop

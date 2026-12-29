@@ -1,0 +1,20 @@
+<Project>
+
+  <PropertyGroup>
+    <ProximityTypeScriptTasksAssembly Condition="'$(ProximityTypeScriptTasksAssembly)' == ''">$(MSBuildThisFileDirectory)..\tasks\netstandard2.0\SignalR.Proximity.TS.ContractGenerator.Tasks.dll</ProximityTypeScriptTasksAssembly>
+    <!-- Set it to true, in a CI for instance, to fail on an outdated file instead of writing it. -->
+    <ProximityTypeScriptVerify Condition="'$(ProximityTypeScriptVerify)' == ''">false</ProximityTypeScriptVerify>
+  </PropertyGroup>
+
+  <UsingTask TaskName="SignalR.Proximity.TS.ContractGenerator.Tasks.WriteProximityTypeScript" AssemblyFile="$(ProximityTypeScriptTasksAssembly)" Condition="'$(ProximityTypeScriptTaskFactory)' == ''" />
+  <UsingTask TaskName="SignalR.Proximity.TS.ContractGenerator.Tasks.WriteProximityTypeScript" AssemblyFile="$(ProximityTypeScriptTasksAssembly)" TaskFactory="$(ProximityTypeScriptTaskFactory)" Condition="'$(ProximityTypeScriptTaskFactory)' != ''" />
+
+  <!-- Runs even when CoreCompile has nothing to do. The editor only analyzes: it never writes the files. -->
+  <Target Name="WriteProximityTypeScript" AfterTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'">
+    <WriteProximityTypeScript
+      ManifestFile="$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(CompilerGeneratedFilesOutputPath)', 'SignalR.Proximity.TS.ContractGenerator', 'SignalR.Proximity.TS.ContractGenerator.TypeScriptContractGenerator', 'ProximityTypeScript.g.cs'))"
+      ProjectDirectory="$(MSBuildProjectDirectory)"
+      Verify="$(ProximityTypeScriptVerify)" />
+  </Target>
+
+</Project>

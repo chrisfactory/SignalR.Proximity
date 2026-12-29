@@ -6,8 +6,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\src\SignalR.Proximity.TS.ContractGenerator\SignalR.Proximity.TS.ContractGenerator.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\..\..\src\SignalR.Proximity\SignalR.Proximity.csproj" />
   </ItemGroup>
+
+  <Import Project="..\..\..\src\SignalR.Proximity.TS.ContractGenerator\InRepository.targets" />
 
 </Project>
