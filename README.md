@@ -76,6 +76,12 @@ await cnx.Notifier.ToOthers().NotifyAsync(t => t.MyNotification("hello"));
 await cnx.Notifier.ToUsers("ada", "grace").NotifyAsync(t => t.MyNotification("hello"));
 await cnx.Notifier.ToGroups("red", "blue").NotifyAsync(t => t.MyNotification("hello"));
 ```
+While it serves a web request, the server can target the user who makes it, on all their connections, without writing their name:
+```csharp
+await cnx.Notifier.ToCurrentUser().NotifyAsync(t => t.MyNotification("hello"));   // in SignalR.Proximity.Hosting
+```
+The name is the one the `IUserIdProvider` of the application gives for this request. Anywhere else, as in a background service, there is no current user and it is an error: keep the user with the work to do, and call `ToUsers(user)`. A user who has no connection by then receives nothing, and it is not an error.
+
 Everything a connection sends leaves in the order of the calls, one notification at a time. Two ways to send:
 ```csharp
 await cnx.Notifier.ToAll().NotifyAsync(t => t.MyNotification("hello"));         // does not wait: errors are logged
