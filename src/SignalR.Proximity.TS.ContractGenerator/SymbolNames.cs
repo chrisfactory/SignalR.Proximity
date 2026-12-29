@@ -22,6 +22,7 @@ namespace SignalR.Proximity.TS.ContractGenerator
                 return new TypeName(type.Name, type.Name);
 
             var named = symbol.TupleUnderlyingType ?? symbol;
+            var containingNamespace = named.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : null;
             var names = new List<string>();
             var arguments = new List<TypeName>();
             for (var current = named; current != null; current = current.ContainingType)
@@ -29,7 +30,6 @@ namespace SignalR.Proximity.TS.ContractGenerator
                 names.Insert(0, current.MetadataName);
                 arguments.InsertRange(0, current.TypeArguments.Select(Type));
             }
-            var containingNamespace = named.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : null;
             return ContractNaming.Type(containingNamespace, names, arguments);
         }
     }
