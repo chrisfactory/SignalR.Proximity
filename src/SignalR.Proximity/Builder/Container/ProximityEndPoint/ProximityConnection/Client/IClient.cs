@@ -9,28 +9,28 @@ namespace SignalR.Proximity
     public interface IClient<TContract>
     {
         /// <summary>
-        /// Attaches an implementation instance to handle contract callbacks.
+        /// Attaches an implementation instance to handle contract callbacks. Attaching it again changes nothing.
         /// </summary>
         /// <typeparam name="T">The type of the instance, must implement the contract.</typeparam>
         /// <param name="instance">The instance to attach.</param>
         void Attach<T>(T instance) where T : class, TContract;
 
         /// <summary>
-        /// Detaches an implementation instance.
+        /// Detaches an implementation instance: it no longer receives anything.
         /// </summary>
         /// <typeparam name="T">The type of the instance, must implement the contract.</typeparam>
         /// <param name="instance">The instance to detach.</param>
         void Dettach<T>(T instance) where T : class, TContract;
 
         /// <summary>
-        /// Joins the specified groups.
+        /// Joins the specified groups. Fails when the connection is closed or when the server refuses a group.
         /// </summary>
         /// <param name="groups">The groups to join.</param>
         /// <returns>A task that represents the asynchronous operation.</returns>
         Task JoinGroupsAsync(params string[] groups);
 
         /// <summary>
-        /// Quits the specified groups.
+        /// Quits the specified groups. Fails when the connection is closed.
         /// </summary>
         /// <param name="groups">The groups to quit.</param>
         /// <returns>A task that represents the asynchronous operation.</returns>

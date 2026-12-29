@@ -1,5 +1,6 @@
-﻿using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.SignalR.Client;
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
 
@@ -8,19 +9,33 @@ namespace SignalR.Proximity
     internal class Client<TContract> : IClient<TContract>
     {
         private readonly HubConnection _connection;
+        private readonly SendQueue _queue;
         private readonly ArgumentFormat _format;
         private readonly IContractDescriptor<TContract> _descriptor;
-        public Client(HubConnection cnx, ArgumentFormat format, IContractDescriptor<TContract> descriptor)
+        private readonly Dictionary<object, List<IDisposable>> _attached = new Dictionary<object, List<IDisposable>>(ReferenceEqualityComparer.Instance);
+
+        public Client(HubConnection cnx, SendQueue queue, ArgumentFormat format, IContractDescriptor<TContract> descriptor)
         {
+            this._queue = queue;
             this._format = format;
             this._connection = cnx;
             this._descriptor = descriptor;
         }
+
         public void Attach<T>(T instance) where T : class, TContract
         {
-            foreach (var item in this._descriptor.GetDescription<T>(instance))
+            ArgumentNullException.ThrowIfNull(instance);
+            lock (_attached)
             {
-                _connection.On(item.Key, _format.GetTypes(item.Method), arguments => ReceiveAsync(instance, item.Method, arguments));
+                if (_attached.ContainsKey(instance))
+                    return;
+
+                var subscriptions = new List<IDisposable>();
+                foreach (var item in this._descriptor.GetDescription<T>(instance))
+                {
+                    subscriptions.Add(_connection.On(item.Key, _format.GetTypes(item.Method), arguments => ReceiveAsync(instance, item.Method, arguments)));
+                }
+                _attached.Add(instance, subscriptions);
             }
         }
 
@@ -36,46 +51,21 @@ namespace SignalR.Proximity
 
         public void Dettach<T>(T instance) where T : class, TContract
         {
-            //HubConnection cnx = _connection;
-            //foreach (var item in MethodContractDescriptor.Create(instance))
-            //    cnx.().On(item.Key, item.GetArgsTypes(), item.ReceiveAsync);
+            ArgumentNullException.ThrowIfNull(instance);
+            List<IDisposable>? subscriptions;
+            lock (_attached)
+                _attached.Remove(instance, out subscriptions);
+            if (subscriptions != null)
+                foreach (var subscription in subscriptions)
+                    subscription.Dispose();
         }
 
+        public Task JoinGroupsAsync(params string[] groups) => InteractAsync(ClientScopeDefinition.JoinGroups(groups));
 
-        //void DettachAll()
-        //{
-            //HubConnection cnx = _connection;
-            //foreach (var item in MethodContractDescriptor.Create(instance))
-            //    cnx.Remove().On(item.Key, item.GetArgsTypes(), item.ReceiveAsync);
-            //cnx.Remove()
-        //}
+        public Task QuitGroupsAsync(params string[] groups) => InteractAsync(ClientScopeDefinition.QuitGroups(groups));
 
-
-        /// <summary>
-        ///     Adds a connection to the specified groups.
-        /// </summary>
-        /// <param name="groups">
-        ///     The groups names.
-        /// </param>
-        public async Task JoinGroupsAsync(params string[] groups)
-        {
-            if (groups != null && _connection.State == HubConnectionState.Connected)
-                await _connection.InvokeAsync("Interact", new ProximityHubRequest() { Scope = ClientScopeDefinition.JoinGroups(groups) }, Array.Empty<object>());
-        }
-
-
-        /// <summary>
-        ///     Removes a connection from the specified groups.
-        /// </summary>
-        /// <param name="groups">
-        ///     The groups names.
-        /// </param>
-        public async Task QuitGroupsAsync(params string[] groups)
-        {
-            if (_connection.State == HubConnectionState.Connected)
-                await _connection.InvokeAsync("Interact", new ProximityHubRequest() { Scope = ClientScopeDefinition.QuitGroups(groups) }, Array.Empty<object>());
-
-        }
-
+        // In the queue, so as not to overtake a notification sent before.
+        private Task InteractAsync(ClientScopeDefinition scope) =>
+            _queue.SendAsync(() => _connection.InvokeAsync("Interact", new ProximityHubRequest() { Scope = scope }, Array.Empty<object>()));
     }
 }

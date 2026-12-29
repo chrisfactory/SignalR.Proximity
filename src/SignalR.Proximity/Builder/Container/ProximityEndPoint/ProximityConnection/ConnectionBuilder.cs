@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System;
 using System.Linq;
@@ -21,6 +22,7 @@ namespace SignalR.Proximity
             Services.AddSingleton(p => p.GetRequiredService<HubConnectionBuilderConfigure<TContract>>().Configure(build));
             Services.AddSingleton(p => p.GetRequiredService<IHubConnectionBuilder>().Build());
 
+            Services.AddSingleton(p => new SendQueue(typeof(TContract), p.GetService<ApplicationServices>()?.Provider.GetService<ILogger<INotifier<TContract>>>()));
             Services.AddSingleton<IClientBuilder<TContract>, ClientBuilder<TContract>>();
             Services.AddSingleton(p => p.GetRequiredService<IClientBuilder<TContract>>().Build());
             Services.AddSingleton<INotifierBuilder<TContract>, NotifierBuilder<TContract>>();

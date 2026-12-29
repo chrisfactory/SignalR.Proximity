@@ -1,6 +1,7 @@
 import { keyFor, keysOf } from "./signatures";
 export class ProximityConnection {
     constructor(connection) {
+        this._attached = new Map();
         this._connection = connection;
     }
     /**
@@ -45,18 +46,34 @@ export class ProximityConnection {
     /**
      * Attaches a client implementation to receive notifications from the server.
      * The implementation's methods will be registered as handlers for SignalR messages.
+     * Attaching the same instance again changes nothing.
      * @param instance An object implementing TContract
      * @param signatureMap Optional map of method names to their .NET signatures
      */
     attachClient(instance, signatureMap) {
+        if (this._attached.has(instance))
+            return;
+        const handlers = [];
         for (const method of signatureMap ? Object.keys(signatureMap) : methodNames(instance)) {
-            const handler = instance[method];
-            if (typeof handler !== "function")
+            if (typeof instance[method] !== "function")
                 continue;
+            const handler = instance[method].bind(instance);
             for (const key of signatureMap ? keysOf(signatureMap[method]) : [method]) {
-                this._connection.on(key, handler.bind(instance));
+                this._connection.on(key, handler);
+                handlers.push({ key, handler });
             }
         }
+        this._attached.set(instance, handlers);
+    }
+    /**
+     * Detaches a client implementation: it no longer receives anything.
+     * @param instance The object given to attachClient
+     */
+    detachClient(instance) {
+        for (const { key, handler } of this._attached.get(instance) ?? []) {
+            this._connection.off(key, handler);
+        }
+        this._attached.delete(instance);
     }
     /**
      * Access to the underlying HubConnection.

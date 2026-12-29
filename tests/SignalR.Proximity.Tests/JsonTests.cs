@@ -51,9 +51,9 @@ public class JsonTests
         await using var node = await NodeClient.StartAsync(server.Url);
 
         if (sender == "server")
-            await (await ConnectLocalAsync<ITestContract>(server)).Notifier.ToAll().NotifyAsync(t => t.Move(Step));
+            await (await ConnectLocalAsync<ITestContract>(server)).Notifier.ToAll().NotifyAndWaitAsync(t => t.Move(Step));
         else if (sender == "dotnet")
-            await client.Notifier.ToAll().NotifyAsync(t => t.Move(Step));
+            await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Move(Step));
         else
             Assert.False((await node.RunAsync("sendStep")).TryGetProperty("error", out _));
 
@@ -75,8 +75,8 @@ public class JsonTests
         var receiver = new LegacyReceiver();
         client.Client.Attach(receiver);
 
-        await client.Notifier.ToAll().NotifyAsync(t => t.Move(Step));
-        await (await ConnectLocalAsync<ILegacyContract>(server)).Notifier.ToAll().NotifyAsync(t => t.Move(Step));
+        await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Move(Step));
+        await (await ConnectLocalAsync<ILegacyContract>(server)).Notifier.ToAll().NotifyAndWaitAsync(t => t.Move(Step));
 
         await Eventually.TrueAsync(() => messages.Count == 2 && receiver.Steps.Count == 2);
         Assert.All(messages, m => AssertSame(ExpectedLegacy, m));
@@ -115,7 +115,7 @@ public class JsonTests
             Parent = new Everything { Raw = JsonSerializer.SerializeToElement(1) }, URLPath = "/p", Renamed = "r",
         };
 
-        await (await ConnectLocalAsync<ITestContract>(server)).Notifier.ToAll().NotifyAsync(t => t.All(value, null));
+        await (await ConnectLocalAsync<ITestContract>(server)).Notifier.ToAll().NotifyAndWaitAsync(t => t.All(value, null));
 
         await Eventually.TrueAsync(() => receiver.Received.Length == 1);
         Assert.Equal($"All {JsonSerializer.Serialize(value)} ", receiver.Received[0]);
@@ -129,7 +129,7 @@ public class JsonTests
         loop.Parent = loop;
 
         foreach (var connection in new[] { await ConnectLocalAsync<ITestContract>(server), await server.ConnectAsync<ITestContract>() })
-            await Assert.ThrowsAsync<JsonException>(() => connection.Notifier.ToAll().NotifyAsync(t => t.All(loop, null)));
+            await Assert.ThrowsAsync<JsonException>(() => connection.Notifier.ToAll().NotifyAndWaitAsync(t => t.All(loop, null)));
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public class JsonTests
         var receiver = new LegacyReceiver();
         local.Client.Attach(receiver);
 
-        await local.Notifier.ToAll().NotifyAsync(t => t.Move(Step));
+        await local.Notifier.ToAll().NotifyAndWaitAsync(t => t.Move(Step));
 
         await Eventually.TrueAsync(() => receiver.Steps.Count == 1);
         Assert.NotSame(Step, receiver.Steps[0]);
@@ -166,7 +166,7 @@ public class JsonTests
         var messages = Listen<IOwnForm>(raw, nameof(IOwnForm.Send));
         var client = await server.ConnectAsync<IOwnForm>();
 
-        await client.Notifier.ToAll().NotifyAsync(t => t.Send(Own.InProgress));
+        await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Send(Own.InProgress));
 
         await Eventually.TrueAsync(() => messages.Count == 1);
         Assert.Equal("\"in-progress\"", messages[0]);
@@ -180,7 +180,7 @@ public class JsonTests
         var messages = Listen<ITestContract>(raw, nameof(ITestContract.Move));
         var client = await server.ConnectAsync<ITestContract>(configure: b => b.ConfigureHubConnectionBuilder(h => h.AddNewtonsoftJsonProtocol()));
 
-        await client.Notifier.ToAll().NotifyAsync(t => t.Move(Step));
+        await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Move(Step));
 
         await Eventually.TrueAsync(() => messages.Count == 1);
         AssertSame(Expected, messages[0]);

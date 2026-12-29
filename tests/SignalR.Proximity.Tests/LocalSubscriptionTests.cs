@@ -45,7 +45,7 @@ public class LocalSubscriptionTests
             "Client" => n.ToClients(bob.ConnectionId!),
             "User" => n.ToUsers("bob"),
             _ => throw new ArgumentOutOfRangeException(nameof(scope)),
-        }).NotifyAsync(t => t.Text("x"));
+        }).NotifyAndWaitAsync(t => t.Text("x"));
 
         if (received)
             await Eventually.TrueAsync(() => receiver.Received.Length > 0);
@@ -62,7 +62,7 @@ public class LocalSubscriptionTests
         var users = Enumerable.Range(0, 8).Select(i => "user" + i).ToArray();
         var connections = await Task.WhenAll(users.Select(u => server.ConnectAsync<ITestContract>(u)));
 
-        await Task.WhenAll(connections.SelectMany((c, i) => Enumerable.Range(0, 100).Select(_ => c.Notifier.ToAll().NotifyAsync(t => t.Text(users[i])))));
+        await Task.WhenAll(connections.SelectMany((c, i) => Enumerable.Range(0, 100).Select(_ => c.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text(users[i])))));
 
         await Eventually.TrueAsync(() => receiver.Received.Length == 800);
         Assert.All(receiver.Received, r => Assert.Equal(r.Split(':')[1], r.Split(':')[0]));
@@ -86,7 +86,7 @@ public class LocalSubscriptionTests
             second.StartAsync().GetAwaiter().GetResult();
             return value;
         }));
-        await alice.Notifier.ToAll().NotifyAsync(t => t.Text("start"));
+        await alice.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("start"));
         await Eventually.TrueAsync(() => second?.ConnectionId != null);
 
         await server.Services.GetRequiredService<IHubContext<ProximityHub<ITestContract>>>().Clients.All.SendAsync("Void Text(System.String)", "x");
@@ -110,8 +110,8 @@ public class LocalSubscriptionTests
         var client = await server.ConnectAsync<ITestContract>("alice");
         client.Client.Attach(remote);
 
-        await client.Notifier.ToAll().NotifyAsync(t => t.Text("1"));
-        await client.Notifier.ToAll().NotifyAsync(t => t.Text("2"));
+        await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("1"));
+        await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("2"));
 
         await Eventually.TrueAsync(() => second.Received.Length == 2 && remote.Received.Length == 2);
         await Eventually.TrueAsync(() => logs.Errors.Count(e => e.Contains("subscriber failed")) == 2);
@@ -141,8 +141,8 @@ public class LocalSubscriptionTests
         var remote = new TextReceiver();
         alice.Client.Attach(remote);
 
-        await local.Notifier.ToOthers().NotifyAsync(t => t.Text("from the server"));
-        await alice.Notifier.ToOthers().NotifyAsync(t => t.Text("from alice"));
+        await local.Notifier.ToOthers().NotifyAndWaitAsync(t => t.Text("from the server"));
+        await alice.Notifier.ToOthers().NotifyAndWaitAsync(t => t.Text("from alice"));
 
         await Eventually.TrueAsync(() => remote.Received.Length == 1 && receiver.Received.Length == 1);
         Assert.Equal(["from the server"], remote.Received);
@@ -157,7 +157,7 @@ public class LocalSubscriptionTests
         var (local, receiver) = await SubscribeAsync(server);
         var alice = await server.ConnectAsync<ITestContract>("alice");
 
-        await alice.Notifier.ToAll().NotifyAsync(t => t.Text("x"));
+        await alice.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("x"));
 
         await Eventually.TrueAsync(() => receiver.Received.Length == 1);
         Assert.Equal([":x"], receiver.Received);
