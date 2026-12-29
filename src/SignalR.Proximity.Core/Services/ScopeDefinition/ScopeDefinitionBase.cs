@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Text.Json.Serialization;
 namespace SignalR.Proximity
 {
     /// <summary>
@@ -27,16 +28,19 @@ namespace SignalR.Proximity
         /// <summary>
         /// Represents the target query.
         /// </summary>
+        [JsonPropertyName("Request")]
         public string? Request { get; set; }
 
         /// <summary>
         /// Represents the query arguments.
         /// </summary>
+        [JsonPropertyName("Arguments")]
         public IReadOnlyList<string>? Arguments { get; set; }
 
         /// <summary>
         /// Represents the query argument.
         /// </summary>
+        [JsonPropertyName("Argument")]
         public string? Argument { get; set; }
     }
 }

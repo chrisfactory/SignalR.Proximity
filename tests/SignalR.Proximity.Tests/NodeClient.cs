@@ -17,6 +17,9 @@ internal sealed class NodeClient : IAsyncDisposable
     /// <summary>Messages received by the attached handler: { method, args }.</summary>
     public JsonElement[] Received => [.. _events.Where(e => e.GetProperty("event").GetString() == "received")];
 
+    /// <summary>Values that the handler read through the generated types.</summary>
+    public string[] Read => [.. _events.Where(e => e.GetProperty("event").GetString() == "read").Select(e => e.GetProperty("value").GetString()!)];
+
     public static async Task<NodeClient> StartAsync(string baseUrl)
     {
         var directory = Path.GetFullPath(typeof(NodeClient).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "InteropDirectory").Value!.Replace('\\', '/'));

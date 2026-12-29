@@ -15,6 +15,8 @@ public interface ITestContract : IInheritedContract
     void TwoTexts(string first, string second);
     void Numbers(int count, bool done, double ratio);
     void Lists(List<string> names, int[] values, int? optional);
+    void Move(Step step);
+    void All(Everything value, Card? card);
     void Over(string value);
     void Over(string value, int count);
 }

@@ -36,11 +36,11 @@ public class GeneratorTests
     [InlineData("bool a, byte b, sbyte c, short d, ushort e, int f, uint g, long h, ulong i, char j, float k, double l, decimal m, string n, object o")]
     [InlineData("int? a, Guid? b, State? c, string? d")]
     [InlineData("List<string> a, IReadOnlyList<int> b, IEnumerable<int?> c, HashSet<State> d, List<List<Dto>> e")]
-    [InlineData("string[] a, int[] b, Dto[] c, int[][] d, int?[] e, List<int>[] f, int[,] g")]
+    [InlineData("string[] a, int[] b, Dto[] c, int[][] d, int?[] e, List<int>[] f")]
     [InlineData("Dictionary<string, int> a, IReadOnlyDictionary<Guid, List<Dto>> b")]
     [InlineData("State a, Dto b, Outer.Inner c, Outer.Mode d, Outer.Generic<int>.Leaf<string> e, Page<Dto> f, Page<Page<int>> g")]
     [InlineData("Guid a, DateTime b, DateTimeOffset c, DateOnly d, TimeOnly e, TimeSpan f, Uri g")]
-    [InlineData("(int, string) a, (int X, Dto Y) b, nint c, dynamic d")]
+    [InlineData("dynamic a")]
     [InlineData("params string[] a")]
     [InlineData("")]
     public void Generated_keys_are_the_real_ones(string parameters)
@@ -122,6 +122,118 @@ public class GeneratorTests
             Assert.Contains(reason, problem.GetMessage());
             Assert.Empty(run.TypeScript);
         }
+    }
+
+    [Theory]
+    [InlineData("string? P", "p: string | null")]
+    [InlineData("long P", "p: number")]
+    [InlineData("DateOnly P", "p: string")]
+    [InlineData("byte[] P", "p: string")]
+    [InlineData("object P", "p: unknown")]
+    [InlineData("List<int?> P", "p: (number | null)[]")]
+    [InlineData("List<string>? P", "p: string[] | null")]
+    [InlineData("HashSet<Mode> P", "p: Mode[]")]
+    [InlineData("Dictionary<Guid, string?> P", "p: Record<string, string | null>")]
+    [InlineData("Dictionary<string, int?>[] P", "p: Record<string, number | null>[]")]
+    [InlineData("Mode P", "export type Mode = \"First\" | \"second\";")]
+    [InlineData("Page<Leaf> P", "p: PageOfLeaf")]
+    [InlineData("Page<string?> P", "p: PageOfStringOrNull")]
+    [InlineData("Page<Leaf> P", "export interface PageOfLeaf {\n    item: Leaf;\n}")]
+    [InlineData("Leaf P", "export interface Leaf {\n    title: string;\n}")]
+    [InlineData("Other.Leaf P, Leaf Q", "p: Leaf;\n    q: Demo_Leaf;")]
+    public void Types_are_translated(string property, string expected)
+    {
+        var run = GeneratorRun.Of($$"""
+            namespace Demo
+            {
+                public enum Mode { First, [System.Text.Json.Serialization.JsonStringEnumMemberName("second")] Second }
+                public record Leaf(string Title) { public static int Count => 0; internal int Hidden => 0; }
+                public class Page<T> { public required T Item { get; set; } }
+                public record Dto({{property}});
+                [TypeScript] public interface IContract { void Call(Dto dto); }
+            }
+            namespace Demo.Other { public record Leaf(int Id); }
+            """);
+
+        Assert.Empty(run.Problems);
+        Assert.Contains(expected, run.TypeScript);
+        Assert.DoesNotContain("EqualityContract", run.TypeScript);
+    }
+
+    [Fact]
+    public void Property_names_are_those_of_the_json()
+    {
+        var run = GeneratorRun.Of("""
+            public class Dto { public int A { get; set; } public int AB { get; set; } public int ABc { get; set; } public int URLPath { get; set; } public int IPv4 { get; set; }
+                public int already { get; set; } public int _Under { get; set; } public int X1Y { get; set; } public int ÉtatFinal { get; set; } public int ID_Key { get; set; } }
+            [TypeScript] public interface IContract { void Call(Dto dto); }
+            """);
+        var real = System.Text.Json.JsonSerializer.SerializeToElement(Activator.CreateInstance(run.Assembly!.GetType("Dto")!), System.Text.Json.JsonSerializerOptions.Web);
+
+        foreach (var property in real.EnumerateObject())
+            Assert.Contains($"    {property.Name}: number;\n", run.TypeScript);
+    }
+
+    [Theory]
+    [InlineData("on the contract", "[ProximityJson(Naming = ProximityJsonNaming.Unchanged, Enums = ProximityJsonEnums.Number)]", "")]
+    [InlineData("on the assembly", "", "[assembly: ProximityJson(Naming = ProximityJsonNaming.Unchanged, Enums = ProximityJsonEnums.Number)]")]
+    public void Json_settings_change_the_file(string where, string onContract, string onAssembly)
+    {
+        _ = where;
+        var run = GeneratorRun.Of($$"""
+            {{onAssembly}}
+            public enum Mode { First = 1, Second = 4 }
+            public record Dto(Mode CurrentMode);
+            [TypeScript] {{onContract}} public interface IContract { void Call(Dto dto); }
+            """);
+
+        Assert.Empty(run.Problems);
+        Assert.Contains("export type Mode = 1 | 4;", run.TypeScript);
+        Assert.Contains("    CurrentMode: Mode;", run.TypeScript);
+    }
+
+    [Theory]
+    [InlineData("Type P")]
+    [InlineData("int[,] P")]
+    [InlineData("nint P")]
+    [InlineData("(int, string) P")]
+    [InlineData("Action P")]
+    [InlineData("KeyValuePair<string, int> P")]
+    [InlineData("List<Dictionary<string, Type>> P")]
+    [InlineData("[property: System.Text.Json.Serialization.JsonConverter(typeof(object))] int P")]
+    [InlineData("Shape P")]
+    [InlineData("Own P")]
+    public void A_type_without_translation_fails_the_build(string property)
+    {
+        var run = GeneratorRun.Of($$"""
+            [System.Text.Json.Serialization.JsonDerivedType(typeof(Circle), "circle")] public class Shape { }
+            public class Circle : Shape { }
+            [System.Text.Json.Serialization.JsonConverter(typeof(object))] public enum Own { A }
+            public record Dto({{property}});
+            [TypeScript] public interface IContract { void Call(Dto dto); }
+            """);
+
+        Assert.Equal("PRXGEN003", Assert.Single(run.Problems).Id);
+        Assert.Equal(DiagnosticSeverity.Error, run.Problems[0].Severity);
+        Assert.Empty(run.TypeScript);
+    }
+
+    [Fact]
+    public void Private_helpers_are_not_part_of_the_contract()
+    {
+        var run = GeneratorRun.Of("""
+            [TypeScript] public interface IContract
+            {
+                void Send(string text) => Check(text);
+                private void Check(string text) { }
+                private T Get<T>(T value) => value;
+                private int Count => 0;
+            }
+            """);
+
+        Assert.Empty(run.Problems);
+        Assert.Contains("Send", run.TypeScript);
+        Assert.DoesNotContain("Check", run.TypeScript);
     }
 
     [Theory]

@@ -96,6 +96,49 @@ With several servers and no backplane, a program only receives what goes through
 
 Sending is not an acknowledgement of receipt: an empty group, or a client that has left, is not an error.
 
+## JSON
+Messages have their own JSON form, the one of the generated TypeScript, with nothing to configure. The JSON options of SignalR (`AddJsonProtocol`, `AddNewtonsoftJsonProtocol`) and of the application have no effect on contracts, and are not changed.
+
+| Subject | Default | TypeScript |
+|---|---|---|
+| Property names | camelCase | `fullName` |
+| Enums | C# name, as text | `"Waiting" \| "InProgress"` |
+| `[Flags]` enums | names, as `"Read, Write"` | `string` |
+| `string?`, `int?` | `null` is sent | `string \| null` |
+| Dictionaries | keys unchanged | `Record<string, T>` |
+| `Guid`, dates, `TimeSpan`, `Uri` | text | `string` |
+| `byte[]` | base64 text | `string` |
+| `long`, `ulong`, `decimal` | number | `number`, inexact beyond 2^53 |
+| `object`, `JsonElement` | as is | `unknown` |
+
+`[JsonPropertyName]` and `[JsonIgnore]` are respected. A type without translation (a `JsonConverter`, a polymorphic type, a tuple...) fails the build of a contract that generates TypeScript.
+
+Another form can be chosen for a contract, or for a whole assembly with `[assembly: ProximityJson(...)]`:
+```csharp
+[ProximityJson(Naming = ProximityJsonNaming.Unchanged, Enums = ProximityJsonEnums.Number)]
+public interface IMyNotificationContract { ... }
+```
+
+### MessagePack
+It works as in SignalR: add the protocol to the hub, and to each end point, local ones included.
+```csharp
+services.AddSignalR().AddMessagePackProtocol();
+services.AddProximity((_, p) => p.AddEndPoint(b => b
+        .UseUrlBase("https://hub.example")
+        .ConfigureHubConnectionBuilder(h => h.AddMessagePackProtocol())));
+```
+- `[ProximityJson]` does not apply: MessagePack has its own form, with the names of C#.
+- All the participants of a contract must use the same protocol. SignalR does not translate between them: from a JSON client to a MessagePack one, messages are lost or arrive empty, without any error.
+
+## Migrating from 10.x
+Method names do not change on the wire, but the JSON of the arguments does:
+- a server or a .NET client that configured nothing now sends enums as text instead of numbers. Clients of version 10 cannot read them: upgrade them together, or keep numbers with `[ProximityJson(Enums = ProximityJsonEnums.Number)]`;
+- when names were kept as in C# with `AddJsonProtocol(o => o.PayloadSerializerOptions.PropertyNamingPolicy = null)`, that option no longer has any effect on contracts. Choose `Naming = ProximityJsonNaming.Unchanged`, or regenerate the TypeScript and adapt the code that reads it;
+- converters added to `AddJsonProtocol` no longer apply to contracts: put `[JsonConverter]` on the type;
+- generated TypeScript types are interfaces instead of classes, and use the names that are really sent;
+- `MapProximity` returns the endpoint instead of the route builder: chained `MapProximity` calls become separate calls;
+- overrides of `ProximityHub<T>.Interact` return `Task`.
+
 Go to [samples](https://github.com/chrisfactory/SignalR.Proximity/tree/master/sample) for more details..
 ## Contributing
 Working progress..

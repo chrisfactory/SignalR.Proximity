@@ -5,7 +5,7 @@
 		<EnforceExtendedAnalyzerRules>false</EnforceExtendedAnalyzerRules>
 		<IsRoslynComponent>true</IsRoslynComponent>
 		<!--<IncludeBuildOutput>false</IncludeBuildOutput>-->
-		<NoWarn>$(NoWarn);CS1591</NoWarn>
+		<NoWarn>$(NoWarn);CS1591;RS2008</NoWarn>
 
 
 		<SignAssembly>False</SignAssembly>

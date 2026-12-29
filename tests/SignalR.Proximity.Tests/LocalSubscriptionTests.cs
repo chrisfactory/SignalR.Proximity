@@ -204,7 +204,7 @@ public class LocalSubscriptionTests
     private sealed class Impostor(IOptions<JsonHubProtocolOptions> options) : IHubProtocol
     {
         private readonly JsonHubProtocol _json = new(options);
-        public string Name => "proximity-local";
+        public string Name => "proximity-local-json";
         public int Version => _json.Version;
         public Microsoft.AspNetCore.Connections.TransferFormat TransferFormat => _json.TransferFormat;
         public bool IsVersionSupported(int version) => _json.IsVersionSupported(version);

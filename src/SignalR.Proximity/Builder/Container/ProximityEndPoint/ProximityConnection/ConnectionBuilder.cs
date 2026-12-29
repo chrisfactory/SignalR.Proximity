@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.Http.Connections.Client;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using System;
+using System.Linq;
 
 namespace SignalR.Proximity
 {
@@ -14,6 +16,7 @@ namespace SignalR.Proximity
             Services.AddSingleton<IContractDescriptor<TContract>, ContractDescriptor<TContract>>();
             Services.AddSingleton<IContractDescriptor>(p => p.GetRequiredService<IContractDescriptor<TContract>>());
 
+            Services.AddSingleton<ArgumentFormat>();
             Services.AddSingleton<HubConnectionBuilderConfigure<TContract>>();
             Services.AddSingleton(p => p.GetRequiredService<HubConnectionBuilderConfigure<TContract>>().Configure(build));
             Services.AddSingleton(p => p.GetRequiredService<IHubConnectionBuilder>().Build());
@@ -42,13 +45,16 @@ namespace SignalR.Proximity
         private readonly Action<HttpConnectionOptions> _configureHttpConnection;
         private readonly Action<IHubConnectionBuilder>? _customConfigHub;
         private readonly IConnectionTransport? _transport;
+        private readonly ArgumentFormat _format;
         public HubConnectionBuilderConfigure(
             IServiceProvider serviceProvider,
             IOptions<ProximityEndPointConfig> configOptions,
             IRetryPolicy retryPolicy,
             IPatternProvider urlProvider,
-            Action<HttpConnectionOptions> configureHttpConnection)
+            Action<HttpConnectionOptions> configureHttpConnection,
+            ArgumentFormat format)
         {
+            _format = format;
             _customConfigHub = serviceProvider.GetService<Action<IHubConnectionBuilder>>();
             _transport = serviceProvider.GetService<IConnectionTransport>();
             _config = configOptions.Value;
@@ -64,9 +70,25 @@ namespace SignalR.Proximity
             if (_transport == null)
                 builder.WithUrl(GetHubUrl(_config.UrlBase, pattern), _configureHttpConnection);
             _customConfigHub?.Invoke(builder);
+            ChooseFormat(builder);
             _transport?.Configure<TContract>(builder, pattern, _configureHttpConnection); // last: it has the final say
 
             return builder;
+        }
+
+        private void ChooseFormat(IHubConnectionBuilder builder)
+        {
+            if (builder.Services.LastOrDefault(s => s.ServiceType == typeof(IHubProtocol))?.ImplementationType == typeof(JsonHubProtocol))
+                return;
+            using var services = builder.Services.BuildServiceProvider();
+            var protocol = services.GetService<IHubProtocol>();
+            if (protocol is null or JsonHubProtocol)
+                return;
+            // Another library for the same JSON, such as Newtonsoft: contracts have their own form, which only the default one copies untouched.
+            if (protocol.Name == "json")
+                builder.Services.AddSingleton<IHubProtocol, JsonHubProtocol>();
+            else
+                _format.UseProtocol(protocol);
         }
 
         public virtual Uri GetHubUrl(Uri? UrlBase, string pattern)
