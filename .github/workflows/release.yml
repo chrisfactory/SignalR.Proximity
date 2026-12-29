@@ -61,6 +61,12 @@ jobs:
         name: SignalR.Proximity.Hosting
         path: ./src/SignalR.Proximity.Hosting/bin/Release/SignalR.Proximity.Hosting.${{ env.VERSION }}.symbols.nupkg
 
+    - name: Archive SignalR.Proximity.AspNetCore.Extensions NuGet Package
+      uses: actions/upload-artifact@v4
+      with:
+        name: SignalR.Proximity.AspNetCore.Extensions
+        path: ./src/SignalR.Proximity.AspNetCore.Extensions/bin/Release/SignalR.Proximity.AspNetCore.Extensions.${{ env.VERSION }}.symbols.nupkg
+
     - name: Archive SignalR.Proximity.TS.ContractGenerator NuGet Package
       uses: actions/upload-artifact@v4
       with:
@@ -105,7 +111,7 @@ jobs:
         mkdir "$RUNNER_TEMP/feed"
         dotnet nuget push "**/*.symbols.nupkg" --source "$(cygpath -w "$RUNNER_TEMP/feed")"
         ls "$RUNNER_TEMP/feed"
-        [ "$(find "$RUNNER_TEMP/feed" -name '*.nupkg' | wc -l)" = 4 ]
+        [ "$(find "$RUNNER_TEMP/feed" -name '*.nupkg' | wc -l)" = 5 ]
         cd src/SignalR.Proximity.TS
         npm publish --access public --dry-run
 

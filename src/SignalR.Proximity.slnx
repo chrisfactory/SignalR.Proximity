@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="SignalR.Proximity.AspNetCore.Extensions/SignalR.Proximity.AspNetCore.Extensions.csproj" />
   <Project Path="SignalR.Proximity.Core/SignalR.Proximity.Core.csproj" />
   <Project Path="SignalR.Proximity.Hosting/SignalR.Proximity.Hosting.csproj" />
   <Project Path="SignalR.Proximity.TS.ContractGenerator/SignalR.Proximity.TS.ContractGenerator.csproj" />
