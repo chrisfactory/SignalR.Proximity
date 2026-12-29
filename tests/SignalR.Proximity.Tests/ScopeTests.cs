@@ -53,7 +53,7 @@ public abstract class ScopeTests(HubLocation location)
             "OthersInGroup" => n.ToOthersInGroup("g1"),
             _ => throw new ArgumentOutOfRangeException(nameof(scope)),
         };
-        await caller.NotifyAsync(t => t.TwoTexts("a", "b"));
+        await caller.NotifyAndWaitAsync(t => t.TwoTexts("a", "b"));
 
         var targets = expected.Split(',');
         await Eventually.TrueAsync(() => targets.All(t => receivers[t].Received.Length > 0));
@@ -72,7 +72,7 @@ public abstract class ScopeTests(HubLocation location)
         await alice.Client.JoinGroupsAsync("g1");
         await alice.Client.QuitGroupsAsync("g1");
 
-        await alice.Notifier.ToGroups("g1").NotifyAsync(t => t.Text("no"));
+        await alice.Notifier.ToGroups("g1").NotifyAndWaitAsync(t => t.Text("no"));
         await Task.Delay(Eventually.Quiet);
 
         Assert.Empty(receiver.Received);

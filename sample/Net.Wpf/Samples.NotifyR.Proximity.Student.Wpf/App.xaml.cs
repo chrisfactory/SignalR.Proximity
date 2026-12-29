@@ -63,6 +63,8 @@ namespace Samples.SignalR.Proximity.Student.Wpf
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            // A send fails when the server is unreachable or refuses it.
+            DispatcherUnhandledException += (_, error) => { MessageBox.Show(error.Exception.Message); error.Handled = true; };
             this.MainWindow = this._provider.GetRequiredService<MainWindow>();
             this.MainWindow.Show();
         }

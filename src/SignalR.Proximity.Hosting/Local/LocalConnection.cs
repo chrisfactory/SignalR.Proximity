@@ -37,20 +37,21 @@ namespace SignalR.Proximity.Hosting
             Features.Set<IConnectionInherentKeepAliveFeature>(LocalParticipant.Instance);
         }
 
-        public static ConnectionContext Open(IServiceProvider application, MappedHub hub, IDictionary<string, string> headers, CancellationToken stopping)
+        public static ConnectionContext Open(IServiceProvider application, MappedHub hub, IDictionary<string, string> headers)
         {
             var toServer = new Pipe();
             var toClient = new Pipe();
             var id = Guid.NewGuid().ToString("N");
             var server = new DefaultConnectionContext(id) { Transport = new Duplex(toServer.Reader, toClient.Writer) };
             var client = new LocalConnection(id, new Duplex(toClient.Reader, toServer.Writer), server);
+            var connections = application.GetRequiredService<LocalConnections>();
             // The hub must not inherit the ambient state of whoever connects, such as the current HTTP request.
             using (ExecutionContext.SuppressFlow())
-                application.GetRequiredService<LocalConnections>().Add(Task.Run(() => RunServerAsync(application, hub, headers, server, stopping)));
+                connections.Add(Task.Run(() => RunServerAsync(application, hub, headers, server, connections.Closing)));
             return client;
         }
 
-        private static async Task RunServerAsync(IServiceProvider application, MappedHub hub, IDictionary<string, string> headers, DefaultConnectionContext server, CancellationToken stopping)
+        private static async Task RunServerAsync(IServiceProvider application, MappedHub hub, IDictionary<string, string> headers, DefaultConnectionContext server, CancellationToken closing)
         {
             Exception? error = null;
             try
@@ -67,7 +68,7 @@ namespace SignalR.Proximity.Hosting
                 server.Features.Set<IConnectionInherentKeepAliveFeature>(LocalParticipant.Instance);
                 server.Features.Set(LocalParticipant.Instance);
 
-                using (stopping.Register(server.Abort))
+                using (closing.Register(server.Abort))
                     await hub.GetHandler(application).OnConnectedAsync(server);
             }
             catch (Exception ex)

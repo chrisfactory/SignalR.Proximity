@@ -28,6 +28,8 @@ const notifier = connection.createNotifier<ITestContract>(testContractSignatures
 const step: Step = { fullName: "read", state: "InProgress", note: null, total: 3, day: "2026-12-29" };
 const commands: Record<string, (...args: any[]) => unknown> = {
     send: (method: keyof ITestContract, ...args: unknown[]) => (notifier[method] as (...a: unknown[]) => unknown)(...args),
+    attach: () => connection.attachClient(handler, testContractSignatures),
+    detach: () => connection.detachClient(handler),
     sendStep: () => notifier.Move(step),
 };
 

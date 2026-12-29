@@ -1,0 +1,164 @@
+using Microsoft.Extensions.Logging;
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+
+namespace SignalR.Proximity
+{
+    /// <summary>
+    /// Everything a connection sends: one item at a time, in the order they came.
+    /// </summary>
+    internal sealed class SendQueue
+    {
+        public const int Capacity = 10_000;
+
+        private readonly Channel<Func<Task>> _items = Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(Capacity) { SingleReader = true });
+        // Apart from the notifications, which a slow callback must not hold up.
+        private readonly Channel<Action> _errors = Channel.CreateBounded<Action>(new BoundedChannelOptions(Capacity) { SingleReader = true });
+        private readonly string _contract;
+        private volatile Action<Exception> _onError;
+        private int _started;
+        private long _done;
+
+        /// <param name="contract">The contract, named in the logs.</param>
+        /// <param name="logger">The logger of the application, if it has one.</param>
+        public SendQueue(Type contract, ILogger? logger)
+        {
+            _contract = contract.FullName ?? contract.Name;
+            if (logger != null)
+                _onError = LogTo(logger);
+            else
+                _onError = error => Trace.TraceError($"A notification of {_contract} could not be sent: {error}");
+        }
+
+        public void SetLogger(ILogger logger) => _onError = LogTo(logger);
+
+        public void SetLogger(Action<Exception> onError) => _onError = onError;
+
+        private Action<Exception> LogTo(ILogger logger) => error => logger.LogError(error, "A notification of {Contract} could not be sent.", _contract);
+
+        /// <summary>Adds an item and returns at once. Its error goes to the logger.</summary>
+        public void Post(Func<Task> send)
+        {
+            Start();
+            if (!_items.Writer.TryWrite(InCurrentContext(send)))
+                Report(new InvalidOperationException($"The notification is not sent: {Capacity} others are already waiting."));
+        }
+
+        /// <summary>Adds an item and waits for its result. Its error goes to the caller.</summary>
+        public async Task SendAsync(Func<Task> send, CancellationToken cancellationToken = default)
+        {
+            Start();
+            send = InCurrentContext(send);
+            var result = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await _items.Writer.WriteAsync(async () =>
+            {
+                try
+                {
+                    await send().ConfigureAwait(false);
+                    result.SetResult();
+                }
+                catch (Exception ex)
+                {
+                    result.SetException(ex);
+                }
+            }, cancellationToken).ConfigureAwait(false);
+            await result.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>Waits for everything added so far to be sent.</summary>
+        public Task FlushAsync(CancellationToken cancellationToken) => SendAsync(() => Task.CompletedTask, cancellationToken);
+
+        /// <summary>Waits for everything added so far to be sent, and gives up once nothing has moved for a while.</summary>
+        /// <exception cref="OperationCanceledException">Nothing moves any more.</exception>
+        public async Task FlushAsync(TimeSpan patience)
+        {
+            using var giveUp = new CancellationTokenSource();
+            var flush = FlushAsync(giveUp.Token);
+            long done;
+            do
+            {
+                done = Interlocked.Read(ref _done);
+                await Task.WhenAny(flush, Task.Delay(patience)).ConfigureAwait(false);
+            }
+            while (!flush.IsCompleted && Interlocked.Read(ref _done) != done);
+            giveUp.Cancel();
+            await flush.ConfigureAwait(false);
+        }
+
+        /// <summary>Waits until the logger has received every error reported so far.</summary>
+        public async Task FlushErrorsAsync(CancellationToken cancellationToken)
+        {
+            Start();
+            var reported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await _errors.Writer.WriteAsync(reported.SetResult, cancellationToken).ConfigureAwait(false);
+            await reported.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>Gives an error to the logger, in the background and one at a time.</summary>
+        public void Report(Exception error)
+        {
+            Start();
+            if (!_errors.Writer.TryWrite(() => _onError(error)))
+                Trace.TraceError($"The logger of the notifications of {_contract} is too slow to receive this error: {error}");
+        }
+
+        /// <summary>The queue sends for its callers: what they send belongs to their trace.</summary>
+        private static Func<Task> InCurrentContext(Func<Task> send)
+        {
+            var context = ExecutionContext.Capture();
+            if (context == null)
+                return send;
+            return () =>
+            {
+                Task? sent = null;
+                ExecutionContext.Run(context, _ => sent = send(), null);
+                return sent!;
+            };
+        }
+
+        private void Start()
+        {
+            // Without the context of the caller: the queue outlives the call that starts it.
+            if (Volatile.Read(ref _started) == 0 && Interlocked.Exchange(ref _started, 1) == 0)
+                ThreadPool.UnsafeQueueUserWorkItem(_ =>
+                {
+                    _ = RunAsync();
+                    _ = ReportAsync();
+                }, null);
+        }
+
+        private async Task ReportAsync()
+        {
+            await foreach (var report in _errors.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                try
+                {
+                    report();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceError($"The logger of the notifications of {_contract} failed: {ex}");
+                }
+            }
+        }
+
+        private async Task RunAsync()
+        {
+            await foreach (var send in _items.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                try
+                {
+                    await send().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Report(ex);
+                }
+                Interlocked.Increment(ref _done);
+            }
+        }
+    }
+}

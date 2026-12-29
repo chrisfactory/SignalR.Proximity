@@ -78,7 +78,13 @@ namespace SignalR.Proximity
             if (string.IsNullOrWhiteSpace(name))
                 throw new ArgumentNullException(nameof(name));
             source.Services.TryAddTransient<IProximityEndPointBuilder, ProximityEndPointBuilder>();
-            source.Services.AddSingleton(p => new ContainerKeyValue(name, p.GetRequiredService<IProximityEndPointBuilder, ProximityEndPointConfig>(config, configure).Build()));
+            var application = (source as ProximityBuilder)?.ApplicationServices;
+            source.Services.AddSingleton(p => new ContainerKeyValue(name, p.GetRequiredService<IProximityEndPointBuilder, ProximityEndPointConfig>(config, b =>
+            {
+                if (application != null)
+                    b.Services.AddSingleton(new ApplicationServices(application));
+                configure?.Invoke(b);
+            }).Build()));
             return source;
         }
     }

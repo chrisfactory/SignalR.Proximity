@@ -77,8 +77,8 @@ public class PermissionTests
         var receiver = new TextReceiver();
         client.Client.Attach(receiver);
 
-        await client.Notifier.ToAll().NotifyAsync(t => t.Text("forged"));
-        await application.Notifier.ToAll().NotifyAsync(t => t.Text("real"));
+        await Assert.ThrowsAsync<HubException>(() => client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("forged")));
+        await application.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("real"));
 
         await Eventually.TrueAsync(() => receiver.Received.Length > 0);
         await Task.Delay(Eventually.Quiet);
@@ -123,12 +123,12 @@ public class PermissionTests
 
         await alice.Client.JoinGroupsAsync("private");
         var error = await Assert.ThrowsAsync<HubException>(() => bob.Client.JoinGroupsAsync("public", "private"));
-        await alice.Notifier.ToGroups("private", "public").NotifyAsync(t => t.Text("secret"));
+        await alice.Notifier.ToGroups("private", "public").NotifyAndWaitAsync(t => t.Text("secret"));
         await Task.Delay(Eventually.Quiet);
         Assert.Empty(receiver.Received);
 
         await bob.Client.JoinGroupsAsync("public");
-        await alice.Notifier.ToGroups("public").NotifyAsync(t => t.Text("news"));
+        await alice.Notifier.ToGroups("public").NotifyAndWaitAsync(t => t.Text("news"));
         await Eventually.TrueAsync(() => receiver.Received.Length > 0);
 
         Assert.Contains("'private' is not allowed", error.Message);

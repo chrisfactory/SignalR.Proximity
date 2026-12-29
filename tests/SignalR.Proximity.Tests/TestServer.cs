@@ -29,9 +29,11 @@ public sealed class TestServer : IAsyncDisposable
     private readonly ConcurrentBag<Func<Task>> _cleanup = [];
 
     private readonly HubLocation _location;
+    private readonly ILoggerProvider? _logs;
 
-    private TestServer(WebApplication app, string url, HubLocation location)
+    private TestServer(WebApplication app, string url, HubLocation location, ILoggerProvider? logs)
     {
+        _logs = logs;
         _location = location;
         _app = app;
         Url = url;
@@ -40,10 +42,11 @@ public sealed class TestServer : IAsyncDisposable
     public string Url { get; }
     public IServiceProvider Services => _app.Services;
 
-    public static async Task<TestServer> StartAsync(Action<IEndpointRouteBuilder> map, Action<IServiceCollection>? services = null, HubLocation location = HubLocation.Remote)
+    public static async Task<TestServer> StartAsync(Action<IEndpointRouteBuilder> map, Action<IServiceCollection>? services = null, HubLocation location = HubLocation.Remote, ILoggerProvider? logs = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
+        if (logs != null) builder.Logging.AddProvider(logs);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<IUserIdProvider, QueryUserIdProvider>();
@@ -58,7 +61,7 @@ public sealed class TestServer : IAsyncDisposable
         map(app);
         await app.StartAsync();
         var url = location == HubLocation.Local ? "" : app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        return new TestServer(app, url, location);
+        return new TestServer(app, url, location, logs);
     }
 
     /// <summary>Connects with the public .NET client. Only the registration of the end point depends on the location of the hub.</summary>
@@ -78,6 +81,7 @@ public sealed class TestServer : IAsyncDisposable
         if (_location == HubLocation.Local)
             return Services.GetRequiredService<IProximityEndPoint>();
         var services = new ServiceCollection();
+        if (_logs != null) services.AddLogging(l => l.AddProvider(_logs));
         IServiceCollectionExtensions.AddProximity(services, (_, p) => p.AddEndPoint(b =>
         {
             b.UseUrlBase(Url).UseRetryPolicy([]);

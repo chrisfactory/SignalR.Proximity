@@ -33,9 +33,9 @@ namespace SignalR.Proximity
         Task<bool> StartAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Stops the connection.
+        /// Sends what is left, then stops the connection.
         /// </summary>
-        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <param name="cancellationToken">Ends the wait for what is left. Without it, the wait ends when nothing has left for five seconds.</param>
         /// <returns>A task that represents the asynchronous operation.</returns>
         Task StopAsync(CancellationToken cancellationToken = default);
     }

@@ -21,6 +21,22 @@ await cnx.Notifier
          //'t' is an proxy instance of IMyNotificationContract 
          .NotifyAsync(t => t.MyNotification("hello word"));
 ```
+Everything a connection sends leaves in the order of the calls, one notification at a time. Two ways to send:
+```csharp
+await cnx.Notifier.ToAll().NotifyAsync(t => t.MyNotification("hello"));         // does not wait: errors are logged
+await cnx.Notifier.ToAll().NotifyAndWaitAsync(t => t.MyNotification("hello"));  // waits for the server: errors are thrown
+```
+Both accept an `async` action. Its calls leave together once it is over, and its own errors are thrown:
+```csharp
+await cnx.Notifier.ToAll().NotifyAsync(async t => t.MyNotification(await LoadAsync()));
+```
+An error is a closed connection, or a refusal of the server. Those of `NotifyAsync` go to the logger of the application, in the category `SignalR.Proximity.INotifier`. To replace it for one connection:
+```csharp
+await cnx.StartAsync(config => config.Notifier.SetLogger(logger));
+await cnx.StartAsync(config => config.Notifier.SetLogger(error => { /* in the background, not in the thread of a window */ }));
+```
+Without any logger, they go to `System.Diagnostics.Trace`. `StopAsync` first sends what is left, until its cancellation token, or until nothing has left for five seconds; a program that ends without it loses it. No more than 10,000 notifications can wait: the next ones are errors.
+
 Receive messages
 ```csharp
 using SignalR.Proximity;
@@ -128,16 +144,22 @@ services.AddProximity((_, p) => p.AddEndPoint(b => b
         .ConfigureHubConnectionBuilder(h => h.AddMessagePackProtocol())));
 ```
 - `[ProximityJson]` does not apply: MessagePack has its own form, with the names of C#.
+- `NotifyAsync` does not copy the objects: do not change one that you have just sent, use `NotifyAndWaitAsync` or send another. With JSON, the message leaves as it was at the time of the call.
 - All the participants of a contract must use the same protocol. SignalR does not translate between them: from a JSON client to a MessagePack one, messages are lost or arrive empty, without any error.
 
 ## Migrating from 10.x
-Method names do not change on the wire, but the JSON of the arguments does:
+.NET method names do not change on the wire, but the JSON of the arguments does:
+- TypeScript contracts with numbers, booleans, lists, arrays, nullable or nested types had wrong method names: they only worked from page to page. Regenerate them, and deploy the pages with the server;
 - a server or a .NET client that configured nothing now sends enums as text instead of numbers. Clients of version 10 cannot read them: upgrade them together, or keep numbers with `[ProximityJson(Enums = ProximityJsonEnums.Number)]`;
 - when names were kept as in C# with `AddJsonProtocol(o => o.PayloadSerializerOptions.PropertyNamingPolicy = null)`, that option no longer has any effect on contracts. Choose `Naming = ProximityJsonNaming.Unchanged`, or regenerate the TypeScript and adapt the code that reads it;
 - converters added to `AddJsonProtocol` no longer apply to contracts: put `[JsonConverter]` on the type;
+- an argument is written as the type of its parameter: what a derived class adds is no longer sent, unless the base class declares it with `[JsonDerivedType]`, which contracts that generate TypeScript do not support;
 - generated TypeScript types are interfaces instead of classes, and use the names that are really sent;
 - `MapProximity` returns the endpoint instead of the route builder: chained `MapProximity` calls become separate calls;
-- overrides of `ProximityHub<T>.Interact` return `Task`.
+- overrides of `ProximityHub<T>.Interact` return `Task`;
+- `JoinGroupsAsync` and `QuitGroupsAsync` throw when the connection is closed or the server refuses. They used to do nothing;
+- `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
+- `NotifyAsync` waits for the end of an `async` action, then sends its calls together. An `async void` method is refused.
 
 Go to [samples](https://github.com/chrisfactory/SignalR.Proximity/tree/master/sample) for more details..
 ## Contributing

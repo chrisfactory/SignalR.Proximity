@@ -31,12 +31,12 @@ namespace Samples.SignalR.Proximity
 
         private async void SendToAllAction()
         {
-            await _SchoolMessageConnection.Notifier.ToAll().NotifyAsync(t => t.Send("Send To All", Name));
+            await _SchoolMessageConnection.Notifier.ToAll().NotifyAndWaitAsync(t => t.Send("Send To All", Name));
         }
 
         private async void SendToOthersAction()
         {
-            await _SchoolMessageConnection.Notifier.ToOthers().NotifyAsync(t => t.Send("Send To Others", Name));
+            await _SchoolMessageConnection.Notifier.ToOthers().NotifyAndWaitAsync(t => t.Send("Send To Others", Name));
         }
 
         private async void SendToUsersAction()
@@ -45,20 +45,20 @@ namespace Samples.SignalR.Proximity
             string userMessage = string.Empty;
             foreach (var user in targetUsers)
                 userMessage += $"{user}; ";
-            await _SchoolMessageConnection.Notifier.ToUsers(targetUsers).NotifyAsync(t => t.Send($"Send To Users: [ {userMessage}]", Name));
+            await _SchoolMessageConnection.Notifier.ToUsers(targetUsers).NotifyAndWaitAsync(t => t.Send($"Send To Users: [ {userMessage}]", Name));
         }
 
         private async void SendToGroupsAction()
         {
             var targetGroups = TargetGroups.Where(u => u.IsSelected).Select(u => u.Name).ToArray();
-            await _SchoolMessageConnection.Notifier.ToGroups(targetGroups).NotifyAsync(t => t.Send("hello", Name));
+            await _SchoolMessageConnection.Notifier.ToGroups(targetGroups).NotifyAndWaitAsync(t => t.Send("hello", Name));
         }
 
         private async void SendWorkflowProgessAction()
         {
             var targetUsers = new List<string>() { "Professor", "Ryo" }.ToArray();
             var targetGroups = TargetGroups.Where(u => u.IsSelected).Select(u => u.Name).ToArray();
-            await _SchoolMessageConnection.Notifier.ToUsers(targetUsers).NotifyAsync(t => t.OnWorkflowProgess(new WorkflowProgess()
+            await _SchoolMessageConnection.Notifier.ToUsers(targetUsers).NotifyAndWaitAsync(t => t.OnWorkflowProgess(new WorkflowProgess()
             {
                 Description = "test complex oject",
                 Key = Guid.NewGuid(),

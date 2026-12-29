@@ -114,7 +114,14 @@ class SchoolHandler implements ISchoolContract {
 }
 
 // Attach the handler
-connection.attachClient(new SchoolHandler(), schoolSignatures);
+const handler = new SchoolHandler();
+connection.attachClient(handler, schoolContractSignatures);
+```
+
+To stop receiving, detach the same object:
+
+```typescript
+connection.detachClient(handler);
 ```
 
 ## Why Signature Maps?

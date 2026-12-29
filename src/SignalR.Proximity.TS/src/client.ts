@@ -3,6 +3,7 @@ import { keyFor, keysOf, SignatureMap } from "./signatures";
 
 export class ProximityConnection {
     private _connection: signalR.HubConnection;
+    private _attached = new Map<object, { key: string; handler: (...args: any[]) => void }[]>();
 
     constructor(connection: signalR.HubConnection) {
         this._connection = connection;
@@ -54,17 +55,33 @@ export class ProximityConnection {
     /**
      * Attaches a client implementation to receive notifications from the server.
      * The implementation's methods will be registered as handlers for SignalR messages.
+     * Attaching the same instance again changes nothing.
      * @param instance An object implementing TContract
      * @param signatureMap Optional map of method names to their .NET signatures
      */
     attachClient<TContract extends object>(instance: TContract, signatureMap?: SignatureMap): void {
+        if (this._attached.has(instance)) return;
+        const handlers: { key: string; handler: (...args: any[]) => void }[] = [];
         for (const method of signatureMap ? Object.keys(signatureMap) : methodNames(instance)) {
-            const handler = (instance as any)[method];
-            if (typeof handler !== "function") continue;
+            if (typeof (instance as any)[method] !== "function") continue;
+            const handler = (instance as any)[method].bind(instance);
             for (const key of signatureMap ? keysOf(signatureMap[method]) : [method]) {
-                this._connection.on(key, handler.bind(instance));
+                this._connection.on(key, handler);
+                handlers.push({ key, handler });
             }
         }
+        this._attached.set(instance, handlers);
+    }
+
+    /**
+     * Detaches a client implementation: it no longer receives anything.
+     * @param instance The object given to attachClient
+     */
+    detachClient(instance: object): void {
+        for (const { key, handler } of this._attached.get(instance) ?? []) {
+            this._connection.off(key, handler);
+        }
+        this._attached.delete(instance);
     }
 
     /**

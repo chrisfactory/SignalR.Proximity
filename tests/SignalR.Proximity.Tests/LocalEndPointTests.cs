@@ -25,9 +25,9 @@ public class LocalEndPointTests
         local.Client.Attach(atServer);
         remote.Client.Attach(atClient);
 
-        await local.Notifier.ToOthers().NotifyAsync(t => t.Text("from the server"));
+        await local.Notifier.ToOthers().NotifyAndWaitAsync(t => t.Text("from the server"));
         await Eventually.TrueAsync(() => atClient.Received.Length == 1 && node.Received.Length == 1);
-        await remote.Notifier.ToOthers().NotifyAsync(t => t.Text("from .NET"));
+        await remote.Notifier.ToOthers().NotifyAndWaitAsync(t => t.Text("from .NET"));
         await Eventually.TrueAsync(() => atServer.Received.Length == 1 && node.Received.Length == 2);
         await node.RunAsync("send", "Text", "from TypeScript");
         await Eventually.TrueAsync(() => atServer.Received.Length == 2 && atClient.Received.Length == 2);
@@ -51,10 +51,10 @@ public class LocalEndPointTests
 
         await local.Client.JoinGroupsAsync("g");
         await Assert.ThrowsAsync<HubException>(() => remote.Client.JoinGroupsAsync("g"));
-        await remote.Notifier.ToAll().NotifyAsync(t => t.Text("forged"));
-        await local.Notifier.ToGroups("g").NotifyAsync(t => t.Text("group"));
+        await Assert.ThrowsAsync<HubException>(() => remote.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("forged")));
+        await local.Notifier.ToGroups("g").NotifyAndWaitAsync(t => t.Text("group"));
         await Eventually.TrueAsync(() => atServer.Received.Length == 1);
-        await local.Notifier.ToAll().NotifyAsync(t => t.Text("all"));
+        await local.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("all"));
 
         await Eventually.TrueAsync(() => atServer.Received.Length == 2 && atClient.Received.Length == 1);
         Assert.Equal(["group", "all"], atServer.Received);
@@ -71,7 +71,7 @@ public class LocalEndPointTests
         var connection = await server.ConnectAsync<ITestContract>("alice");
         var receiver = new TextReceiver();
         connection.Client.Attach(receiver);
-        await connection.Notifier.ToUsers("alice").NotifyAsync(t => t.Text("x"));
+        await connection.Notifier.ToUsers("alice").NotifyAndWaitAsync(t => t.Text("x"));
         await Eventually.TrueAsync(() => receiver.Received.Length == 1);
         var id = connection.ConnectionId;
         await connection.StopAsync();

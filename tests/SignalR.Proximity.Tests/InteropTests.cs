@@ -14,7 +14,7 @@ public class InteropTests
         await using var node = await NodeClient.StartAsync(server.Url);
         var dotnet = await server.ConnectAsync<ITestContract>();
 
-        await dotnet.Notifier.ToAll().NotifyAsync(t => t.TwoTexts("é", "b"));
+        await dotnet.Notifier.ToAll().NotifyAndWaitAsync(t => t.TwoTexts("é", "b"));
 
         await Eventually.TrueAsync(() => node.Received.Length > 0);
         var message = Assert.Single(node.Received);

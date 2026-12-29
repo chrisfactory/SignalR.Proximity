@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 namespace SignalR.Proximity
 {
@@ -21,7 +22,7 @@ namespace SignalR.Proximity
         protected ScopeDefinitionBase(string request, IReadOnlyList<string>? arguments, string? argument)
         {
             Request = request;
-            Arguments = arguments;
+            Arguments = arguments?.ToArray(); // a copy: the caller may reuse its array before the message leaves
             Argument = argument;
         }
 

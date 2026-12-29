@@ -95,7 +95,7 @@ namespace SignalR.Proximity.Hosting
                 var stopping = _application.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
                 if (stopping.IsCancellationRequested)
                     throw new HubNotMappedException("The application is stopping.");
-                return new ValueTask<ConnectionContext>(LocalConnection.Open(_application, hub, _headers, stopping));
+                return new ValueTask<ConnectionContext>(LocalConnection.Open(_application, hub, _headers));
             }
         }
     }

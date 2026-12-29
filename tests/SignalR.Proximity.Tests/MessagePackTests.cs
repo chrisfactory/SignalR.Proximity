@@ -39,7 +39,7 @@ public class MessagePackTests
         await notifier.NotifyAsync(t => t.Text("x"));
         await notifier.NotifyAsync(t => t.Numbers(1, true, 1.5, null, [2, 3]));
         await notifier.NotifyAsync(t => t.Send(order));
-        await notifier.NotifyAsync(t => t.SendMany([order], State.Done, [State.Waiting, State.Done]));
+        await notifier.NotifyAndWaitAsync(t => t.SendMany([order], State.Done, [State.Waiting, State.Done]));
 
         string[] expected = [
             """Text ["x"]""",
@@ -47,8 +47,8 @@ public class MessagePackTests
             $"Send [{JsonSerializer.Serialize(order)}]",
             $"SendMany [[{JsonSerializer.Serialize(order)}],1,[0,1]]"];
         await Eventually.TrueAsync(() => atRemote.Received.Length == 4 && atLocal.Received.Length == 4);
-        Assert.Equal(expected.Order(), atRemote.Received.Order());
-        Assert.Equal(expected.Order(), atLocal.Received.Order());
+        Assert.Equal(expected, atRemote.Received);
+        Assert.Equal(expected, atLocal.Received);
         // The program still knows who sent what it receives.
         Assert.All(atLocal.Senders, s => Assert.Equal(fromLocal ? local.ConnectionId : remote.ConnectionId, s));
         await local.StopAsync();
@@ -63,7 +63,7 @@ public class MessagePackTests
         var receiver = new Receiver();
         client.Client.Attach(receiver);
 
-        await client.Notifier.ToAll().NotifyAsync(t => t.SendMany([], State.Done, [State.Waiting, State.Done]));
+        await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.SendMany([], State.Done, [State.Waiting, State.Done]));
 
         await Eventually.TrueAsync(() => receiver.Received.Length == 1);
         Assert.Equal("SendMany [[],1,[0,1]]", receiver.Received[0]);
@@ -78,7 +78,7 @@ public class MessagePackTests
         client.Client.Attach(new Board(received));
         State[,] cells = { { State.Done, State.Waiting }, { State.Waiting, State.Done } };
 
-        await client.Notifier.ToAll().NotifyAsync(t => t.Show(cells));
+        await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Show(cells));
 
         Assert.Equal(cells, await received.Task.WaitAsync(TimeSpan.FromSeconds(5)));
     }
