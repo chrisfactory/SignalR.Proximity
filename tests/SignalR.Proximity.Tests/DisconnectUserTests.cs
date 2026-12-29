@@ -83,7 +83,7 @@ public class DisconnectUserTests
         var again = Connect<ITestContract>("ada");
         var other = Connect<IOtherContract>("ada");
         var bob = Connect<ITestContract>("bob");
-        var states = new[] { (object)program, ada, again, other, bob }.Select(_ => new ConcurrentQueue<HubConnectionState>()).ToArray();
+        var states = Enumerable.Range(0, 5).Select(_ => new ConcurrentQueue<HubConnectionState>()).ToArray();
         program.OnStateChanged(states[0].Enqueue);
         ada.OnStateChanged(states[1].Enqueue);
         again.OnStateChanged(states[2].Enqueue);
