@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.SignalR;
+using System.Threading.Tasks;
 
 namespace SignalR.Proximity.Hosting
 {
@@ -13,10 +14,8 @@ namespace SignalR.Proximity.Hosting
         /// </summary>
         /// <param name="request">The hub request.</param>
         /// <param name="metaArgs">The metadata arguments.</param>
-        public virtual async void Interact(ProximityHubRequest request, object[] metaArgs)
-        {
-            await this.ResolveInteractAsync(request, metaArgs);
-        }
+        /// <returns>A task that completes once the request is processed. An invalid request ends in a <see cref="HubException"/>.</returns>
+        public virtual Task Interact(ProximityHubRequest request, object[] metaArgs) => this.ResolveInteractAsync(request, metaArgs);
 
         //public override Task OnConnectedAsync()
         //{
