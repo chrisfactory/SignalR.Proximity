@@ -24,6 +24,12 @@ export class JoinedGroups {
         }, `The connection of ${this._link.contract} could not quit its groups.`);
     }
 
+    /** Quits no group: changes nothing, but the server only answers once it can reach the connection. Every version of the server knows it. */
+    // Not in the queue: what waits there must not hold up the answer.
+    askNothing(): Promise<void> {
+        return this._link.interact({ Request: "Client.Quit.Groups", Arguments: [] });
+    }
+
     /** For a connection that is back after a cut. One request per group: the server joins none when it refuses one. */
     joinAgain(): Promise<void> {
         return this._link.queue.send(async () => {

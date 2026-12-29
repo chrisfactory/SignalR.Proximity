@@ -149,7 +149,7 @@ public class KeepConnectedTests
         await ReceivesAsync(server, node);
     }
 
-    private static string FreeAddress()
+    internal static string FreeAddress()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();

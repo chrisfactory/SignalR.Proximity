@@ -11,29 +11,25 @@ namespace SignalR.Proximity
         private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(5);
 
         private readonly HubConnection _connection;
-        private readonly IRetryPolicy _policy;
         private readonly Lazy<INotifier<TContract>> _notifier;
         private readonly Lazy<IClient<TContract>> _client;
-        private readonly JoinedGroups _groups;
+        private readonly Connector _connector;
         private readonly ConnectionStatus _status;
         private volatile Task _stopping = Task.CompletedTask;
-        private CancellationTokenSource _stopped = new CancellationTokenSource();
 
         public Connection(
             HubConnection connection,
-            IRetryPolicy policy,
             Lazy<INotifier<TContract>> notifier,
             Lazy<IClient<TContract>> client,
             SendQueue queue,
-            JoinedGroups groups,
+            Connector connector,
             ConnectionStatus status)
         {
             Queue = queue;
             _connection = connection;
-            _policy = policy;
             _notifier = notifier;
             _client = client;
-            _groups = groups;
+            _connector = connector;
             _status = status;
         }
 
@@ -73,36 +69,15 @@ namespace SignalR.Proximity
 
         public async Task<bool> StartAsync(CancellationToken cancellationToken = default)
         {
-            var stopped = Volatile.Read(ref _stopped).Token;
             // Otherwise this start would find the connection still open, then lose it. Whoever stops it has the error of the stop.
             await _stopping.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             cancellationToken.ThrowIfCancellationRequested();
-            if (_connection.State == HubConnectionState.Disconnected)
-                _groups.Forget();
-            _status.Starting();
-            try
-            {
-                using var ends = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopped);
-                return await _connection.StartWithRetryAsync(_policy, ends.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (stopped.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-            {
-                // StopAsync ends the attempts.
-                return false;
-            }
-            finally
-            {
-                _status.Started();
-            }
+            return await _connector.StartAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        public Task StopAsync(CancellationToken cancellationToken = default)
-        {
-            Interlocked.Exchange(ref _stopped, new CancellationTokenSource()).Cancel();
-            return _stopping = SendThenStopAsync(cancellationToken);
-        }
+        public Task StopAsync(CancellationToken cancellationToken = default) => _stopping = SendThenStopAsync(_connector.Stopping(), cancellationToken);
 
-        private async Task SendThenStopAsync(CancellationToken cancellationToken)
+        private async Task SendThenStopAsync(Task attempts, CancellationToken cancellationToken)
         {
             try
             {
@@ -113,8 +88,15 @@ namespace SignalR.Proximity
                 // Close all the same: what is left ends in the logger.
                 cancellationToken = default;
             }
-            await _connection.StopAsync(cancellationToken).ConfigureAwait(false);
-            _status.Stopped();
+            try
+            {
+                await attempts.ConfigureAwait(false);
+                await _connection.StopAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _connector.Stopped();
+            }
             // The program may end right after: let the logger receive the errors first.
             using var errors = new CancellationTokenSource(FlushTimeout);
             try

@@ -28,7 +28,7 @@ namespace SignalR.Proximity
         string? ConnectionId { get; }
 
         /// <summary>
-        /// Gets the state of the connection. It is connected once ready to use: after a cut, once its groups are joined again.
+        /// Gets the state of the connection. It is connected once ready to use: the server can reach it and, after a cut, its groups are joined again.
         /// </summary>
         HubConnectionState State { get; }
 
@@ -54,7 +54,7 @@ namespace SignalR.Proximity
         IDisposable OnStateChanged(Func<HubConnectionState, Task> callback);
 
         /// <summary>
-        /// Starts the connection.
+        /// Starts the connection, and waits until the server can reach it. An attempt that fails, or that the server leaves without answer, is followed by the next one of the retry policy.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>True if connected successfully, false otherwise: the retry policy has given up, or StopAsync has ended the attempts.</returns>

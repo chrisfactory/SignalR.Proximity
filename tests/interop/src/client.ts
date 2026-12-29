@@ -23,10 +23,13 @@ const handler: ITestContract = {
 const endPoint = new ProximityEndPoint(process.argv[2]).withUserName("node");
 const keepConnected = process.argv[3] === "keepConnected";
 if (keepConnected) endPoint.keepConnected(100);
+const delays: number[] | null = keepConnected ? null : JSON.parse(process.argv[3] || "null");
+if (delays) endPoint.withAutomaticReconnect(delays);
 const logger = process.argv[4];
 if (logger === "function") endPoint.withLogger(error => emit("logged", { message: error.message }));
 if (logger === "logger") endPoint.withLogger({ log: (level, message) => emit("logged", { level, message }) });
 const connection = endPoint.connect(testContract, process.argv[5] || undefined);
+if (process.argv[6]) connection.hubConnection.serverTimeoutInMilliseconds = Number(process.argv[6]);
 connection.client.attach(handler);
 connection.onStateChanged(state => emit("state", { state }));
 connection.onConnected(() => { throw new Error("careless subscriber"); });
@@ -88,6 +91,7 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     startThenStop: () => { connection.start().catch(() => { }); return connection.stop(); },
     started: () => starting,
     stop: () => connection.stop(),
+    stopWithoutWaiting: () => { connection.stop(); },
     state: () => connection.state,
     attachIncomplete: () => connection.client.attach({} as ITestContract),
     sendStep: () => notifier.Move(step),
@@ -95,7 +99,7 @@ const commands: Record<string, (...args: any[]) => unknown> = {
 
 const starting = connection.start();
 starting.catch(() => { }); // observed by the command "started"
-if (!keepConnected) await starting;
+if (!keepConnected && !delays) await starting;
 emit("ready");
 
 for await (const line of createInterface({ input: process.stdin })) {

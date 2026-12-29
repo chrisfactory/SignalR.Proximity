@@ -10,80 +10,25 @@ namespace SignalR.Proximity
     /// </summary>
     internal sealed class ConnectionStatus
     {
-        private readonly HubConnection _connection;
         private readonly SendQueue _queue;
         private readonly object _lock = new object();
         private readonly List<Subscription> _onConnected = new List<Subscription>();
         private readonly List<Subscription> _onStateChanged = new List<Subscription>();
         private HubConnectionState _state = HubConnectionState.Disconnected;
-        private int _starts;
         private Task _calls = Task.CompletedTask;
 
-        public ConnectionStatus(HubConnection connection, SendQueue queue, JoinedGroups groups)
-        {
-            _connection = connection;
-            _queue = queue;
-            // These events may come late: what counts is the connection as it is now.
-            connection.Reconnecting += _ =>
-            {
-                if (connection.State == HubConnectionState.Reconnecting)
-                    Change(HubConnectionState.Reconnecting);
-                return Task.CompletedTask;
-            };
-            connection.Reconnected += async _ =>
-            {
-                await groups.JoinAgainAsync().ConfigureAwait(false);
-                lock (_lock)
-                {
-                    // Cut again meanwhile: the next return tells it.
-                    if (connection.State != HubConnectionState.Connected)
-                        return;
-                    Change(HubConnectionState.Connected);
-                    Call(_onConnected, HubConnectionState.Connected);
-                }
-            };
-            connection.Closed += _ =>
-            {
-                Stopped();
-                return Task.CompletedTask;
-            };
-        }
+        public ConnectionStatus(SendQueue queue) => _queue = queue;
 
         public HubConnectionState State { get { lock (_lock) return _state; } }
 
-        /// <summary>A start begins. Several may overlap: each one ends with <see cref="Started"/>.</summary>
-        public void Starting()
+        /// <summary>The connection is ready to use, for the first time or again.</summary>
+        public void Connected()
         {
             lock (_lock)
             {
-                _starts++;
-                if (_connection.State == HubConnectionState.Disconnected)
-                    Change(HubConnectionState.Connecting);
+                Change(HubConnectionState.Connected);
+                Call(_onConnected, HubConnectionState.Connected);
             }
-        }
-
-        /// <summary>A start has ended, whatever its result: what counts is the connection as it is now.</summary>
-        public void Started()
-        {
-            lock (_lock)
-            {
-                _starts--;
-                if (_state == HubConnectionState.Connecting && _connection.State == HubConnectionState.Connected)
-                {
-                    Change(HubConnectionState.Connected);
-                    Call(_onConnected, HubConnectionState.Connected);
-                }
-                else
-                    Stopped();
-            }
-        }
-
-        public void Stopped()
-        {
-            lock (_lock)
-                // A start that is still under way tells how it ends.
-                if (_starts == 0 && _connection.State == HubConnectionState.Disconnected)
-                    Change(HubConnectionState.Disconnected);
         }
 
         public IDisposable OnConnected(Func<Task> callback) => Subscribe(_onConnected, _ => callback());
@@ -98,7 +43,7 @@ namespace SignalR.Proximity
             return subscription;
         }
 
-        private void Change(HubConnectionState state)
+        public void Change(HubConnectionState state)
         {
             lock (_lock)
             {

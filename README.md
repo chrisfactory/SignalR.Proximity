@@ -122,7 +122,11 @@ After a cut of the network, the connection comes back by itself and joins its gr
 cnx.OnConnected(() => RefreshAsync());
 using var follow = cnx.OnStateChanged(state => ShowBanner(state));   // Disposing it ends the calls
 ```
-Subscribe before `StartAsync`. `cnx.State` gives the current state. The callbacks run in the background: go through the `Dispatcher` to touch a WPF window. Their errors go to the logger. A local connection, which is never cut, calls `OnConnected` once.
+Subscribe before `StartAsync`. `cnx.State` gives the current state.
+
+Ready means that the server can reach the connection: what it sends from then on arrives. `StartAsync`, the state `Connected` and `OnConnected` all wait for this moment. A server that is absent, falls meanwhile or does not answer within the `ServerTimeout` of SignalR (30 seconds) is a failed attempt: the retry policy chooses the next one.
+
+The callbacks run in the background: go through the `Dispatcher` to touch a WPF window. Their errors go to the logger. A local connection, which is never cut, does not wait for this answer and calls `OnConnected` once.
 
 After `StopAsync`, or once the retry policy has given up, `StartAsync` starts anew: join the groups again.
 
@@ -314,6 +318,7 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - `JoinGroupsAsync` and `QuitGroupsAsync` throw when the connection is closed or the server refuses. They used to do nothing;
 - `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
 - `IConnection` has new members, to add to your own implementations and test doubles: `State`, `OnConnected` and `OnStateChanged`;
+- `StartAsync` returns, and `start()` too, once the server can reach the connection, a round trip later than before. The work done in `OnConnectedAsync` of a custom hub is part of this wait;
 - `StopAsync` ends a `StartAsync` that is still trying, which returns false;
 - `NotifyAsync` waits for the end of an `async` action, then sends its calls together. An `async void` method is refused.
 

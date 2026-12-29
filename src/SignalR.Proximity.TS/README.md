@@ -98,6 +98,8 @@ const endPoint = new ProximityEndPoint("https://hub.example")
 
 `stop()` ends the attempts. A refusal of the server (401, 403 or 404) makes `start()` fail at once. After a cut, it goes to the logger once and the attempts go on: the server may only be restarting.
 
+An attempt succeeds once the server can reach the page: what it sends from then on arrives. `start()`, the state `"Connected"` and `onConnected` all wait for this moment. A server that falls meanwhile, or does not answer within `cnx.hubConnection.serverTimeoutInMilliseconds` (30 seconds), is a failed attempt like any other.
+
 **Knowing when it is back.** What is sent during a cut is lost: read your data again each time the connection is ready, groups joined again, the first time included.
 ```ts
 cnx.onConnected(() => refreshAll());

@@ -10,6 +10,7 @@ internal sealed class NodeClient : IAsyncDisposable
     private readonly Process _process;
     private readonly ConcurrentQueue<JsonElement> _events = new();
     private readonly ConcurrentQueue<string> _errors = new();
+    private readonly SemaphoreSlim _writing = new(1);
 
     private NodeClient(Process process) => _process = process;
 
@@ -27,12 +28,12 @@ internal sealed class NodeClient : IAsyncDisposable
     /// <summary>Values that the handler read through the generated types.</summary>
     public string[] Read => [.. _events.Where(e => e.GetProperty("event").GetString() == "read").Select(e => e.GetProperty("value").GetString()!)];
 
-    public static async Task<NodeClient> StartAsync(string baseUrl, bool keepConnected = false, string logger = "", string path = "")
+    public static async Task<NodeClient> StartAsync(string baseUrl, bool keepConnected = false, string logger = "", string path = "", int[]? delays = null, int? serverTimeout = null)
     {
         var directory = Repository.PathOf("InteropDirectory");
         var script = Path.Combine(directory, "out", "client.mjs");
         Assert.True(File.Exists(script), $"{script} is missing: run 'npm ci' then 'npm test' in tests/interop first.");
-        var process = Process.Start(new ProcessStartInfo("node", [script, baseUrl, keepConnected ? "keepConnected" : "", logger, path])
+        var process = Process.Start(new ProcessStartInfo("node", [script, baseUrl, keepConnected ? "keepConnected" : JsonSerializer.Serialize(delays), logger, path, $"{serverTimeout}"])
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -61,8 +62,16 @@ internal sealed class NodeClient : IAsyncDisposable
     public async Task<JsonElement> RunAsync(string command, params object?[] args)
     {
         var id = Guid.NewGuid().ToString();
-        await _process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { id, command, args }));
-        await _process.StandardInput.FlushAsync();
+        await _writing.WaitAsync();
+        try
+        {
+            await _process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { id, command, args }));
+            await _process.StandardInput.FlushAsync();
+        }
+        finally
+        {
+            _writing.Release();
+        }
         return await WaitAsync("done", id);
     }
 
