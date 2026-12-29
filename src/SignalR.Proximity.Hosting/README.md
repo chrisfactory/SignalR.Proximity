@@ -25,7 +25,7 @@ using SignalR.Proximity;
 
 builder.Services.AddProximity((_, p) => p.AddLocalEndPoint());
 ```
-It then uses the same `IProximityEndPoint` as any other client. While it serves a web request, `cnx.Notifier.ToCurrentUser()` targets the user who makes it.
+It then uses the same `IProximityEndPoint` as any other client.
 
 ## More
 [Documentation](https://github.com/chrisfactory/SignalR.Proximity#readme) · [Issues](https://github.com/chrisfactory/SignalR.Proximity/issues) · [Releases](https://github.com/chrisfactory/SignalR.Proximity/releases) · [Report a vulnerability](https://github.com/chrisfactory/SignalR.Proximity/security/advisories/new)

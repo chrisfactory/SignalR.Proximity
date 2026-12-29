@@ -17,7 +17,6 @@ namespace SignalR.Proximity.Hosting
         /// <returns>The service collection.</returns>
         public static IServiceCollection AddProximity(this IServiceCollection source)
         {
-            source.AddHttpContextAccessor(); // for ToCurrentUser
             source.TryAddTransient(typeof(IProximityHubBuilder<,>), typeof(ProximityHubBuilder<,>));
             source.TryAddSingleton<ProximityHubRegistry>();
             source.Configure<HubOptions>(o => o.AddFilter<ProximityHubServices>());

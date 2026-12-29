@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
 
-namespace SignalR.Proximity
+namespace SignalR.Proximity.AspNetCore
 {
     /// <summary>
     /// Targets the user of the web request being served.
@@ -24,7 +24,7 @@ namespace SignalR.Proximity
         public static INotifierCaller<TContract> ToCurrentUser<TContract>(this INotifier<TContract> source)
         {
             var request = new HttpContextAccessor().HttpContext
-                ?? throw new InvalidOperationException("ToCurrentUser() needs a web request being served, and services.AddProximity() from SignalR.Proximity.Hosting. Elsewhere, as in a background service, keep the user with the work to do and call ToUsers(user).");
+                ?? throw new InvalidOperationException("ToCurrentUser() needs a web request being served, and services.AddHttpContextAccessor(). Elsewhere, as in a background service, keep the user with the work to do and call ToUsers(user).");
             return source.ToUsers(GetUserId(request)
                 ?? throw new InvalidOperationException("ToCurrentUser() found no user: the IUserIdProvider of the application gives none for this web request."));
         }

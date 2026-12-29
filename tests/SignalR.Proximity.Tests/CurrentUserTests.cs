@@ -4,11 +4,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Proximity.Tests.Contracts;
+using SignalR.Proximity.AspNetCore;
 using SignalR.Proximity.Hosting;
 
 namespace SignalR.Proximity.Tests;
 
-/// <summary>The server notifies whoever makes the current web request.</summary>
+/// <summary>A web application notifies whoever makes the current request.</summary>
 public class CurrentUserTests
 {
     [Theory]
@@ -30,6 +31,23 @@ public class CurrentUserTests
         Assert.Equal(["done"], page.Received);
         Assert.Equal(["done"], phone.Received);
         Assert.Empty(other.Received);
+    }
+
+    [Fact]
+    public async Task The_hub_may_be_in_another_application()
+    {
+        await using var hubs = await TestServer.StartAsync(e => e.MapProximity<ITestContract>());
+        var (ada, bob) = (new TextReceiver(), new TextReceiver());
+        (await hubs.ConnectAsync<ITestContract>("ada")).Client.Attach(ada);
+        (await hubs.ConnectAsync<ITestContract>("bob")).Client.Attach(bob);
+        await using var web = await StartAsync(byClaim: true, hubs.Url);
+        using var http = new HttpClient();
+
+        Assert.Equal("sent", await http.GetStringAsync($"{web.Url}/notify?username=ada"));
+
+        await Eventually.TrueAsync(() => ada.Received.Length == 1);
+        await Task.Delay(Eventually.Quiet);
+        Assert.Empty(bob.Received);
     }
 
     [Fact]
@@ -58,7 +76,7 @@ public class CurrentUserTests
     private readonly TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _later;
 
-    private Task<TestServer> StartAsync(bool byClaim) => TestServer.StartAsync(e =>
+    private Task<TestServer> StartAsync(bool byClaim, string? hubs = null) => TestServer.StartAsync(e =>
     {
         // Stands for the authentication of an application.
         if (byClaim)
@@ -68,7 +86,7 @@ public class CurrentUserTests
                 if (name != null) http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, name)], "test"));
                 return next(http);
             });
-        e.MapProximity<ITestContract>();
+        if (hubs == null) e.MapProximity<ITestContract>();
         e.MapGet("/notify", async (IProximityEndPoint endPoint) =>
         {
             var connection = endPoint.Connect<ITestContract>();
@@ -95,7 +113,8 @@ public class CurrentUserTests
         });
     }, s =>
     {
+        s.AddHttpContextAccessor();
         if (byClaim) s.AddSingleton<IUserIdProvider, DefaultUserIdProvider>();
-        IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());
+        IServiceCollectionExtensions.AddProximity(s, (_, p) => { if (hubs == null) p.AddLocalEndPoint(); else p.AddEndPoint(hubs); });
     });
 }

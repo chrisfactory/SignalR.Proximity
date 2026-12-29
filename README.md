@@ -6,6 +6,7 @@
 |:---|:---|:---|
 | [SignalR.Proximity](https://www.nuget.org/packages/SignalR.Proximity/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.svg)](https://www.nuget.org/packages/SignalR.Proximity/) | the .NET applications that send or receive |
 | [SignalR.Proximity.Hosting](https://www.nuget.org/packages/SignalR.Proximity.Hosting/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.Hosting.svg)](https://www.nuget.org/packages/SignalR.Proximity.Hosting/) | the ASP.NET Core application that hosts the hub |
+| [SignalR.Proximity.AspNetCore.Extensions](https://www.nuget.org/packages/SignalR.Proximity.AspNetCore.Extensions/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.AspNetCore.Extensions.svg)](https://www.nuget.org/packages/SignalR.Proximity.AspNetCore.Extensions/) | an ASP.NET Core application that sends, to target the user of the current request |
 | [SignalR.Proximity.TS.ContractGenerator](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.TS.ContractGenerator.svg)](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/) | the project of the contracts, for TypeScript clients |
 | [SignalR.Proximity.Core](https://www.nuget.org/packages/SignalR.Proximity.Core/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.Core.svg)](https://www.nuget.org/packages/SignalR.Proximity.Core/) | usually nowhere: the first two bring it |
 | [@signalr-proximity/client](https://www.npmjs.com/package/@signalr-proximity/client) | [![npm version](https://img.shields.io/npm/v/@signalr-proximity/client)](https://www.npmjs.com/package/@signalr-proximity/client) | the TypeScript or JavaScript applications |
@@ -76,11 +77,15 @@ await cnx.Notifier.ToOthers().NotifyAsync(t => t.MyNotification("hello"));
 await cnx.Notifier.ToUsers("ada", "grace").NotifyAsync(t => t.MyNotification("hello"));
 await cnx.Notifier.ToGroups("red", "blue").NotifyAsync(t => t.MyNotification("hello"));
 ```
-While it serves a web request, the server can target the user who makes it, on all their connections, without writing their name:
+While it serves a web request, an ASP.NET Core application can target the user who makes it, on all their connections, without writing their name. With the package `SignalR.Proximity.AspNetCore.Extensions`, wherever the hub is:
 ```csharp
-await cnx.Notifier.ToCurrentUser().NotifyAsync(t => t.MyNotification("hello"));   // in SignalR.Proximity.Hosting
+using SignalR.Proximity.AspNetCore;
+
+builder.Services.AddHttpContextAccessor();
+...
+await cnx.Notifier.ToCurrentUser().NotifyAsync(t => t.MyNotification("hello"));
 ```
-The name is the one the `IUserIdProvider` of the application gives for this request. Anywhere else, as in a background service, there is no current user and it is an error: keep the user with the work to do, and call `ToUsers(user)`. A user who has no connection by then receives nothing, and it is not an error.
+The name is the one the `IUserIdProvider` of the application gives for this request; by default, the claim `NameIdentifier`. When the hub is elsewhere, both applications must name a user the same way. Anywhere else, as in a background service, there is no current user and it is an error: keep the user with the work to do, and call `ToUsers(user)`. A user who has no connection by then receives nothing, and it is not an error.
 
 Everything a connection sends leaves in the order of the calls, one notification at a time. Two ways to send:
 ```csharp
@@ -276,6 +281,7 @@ Use NuGet Package Manager to install the package or use any of the following com
 ```
 PM> Install-Package SignalR.Proximity
 PM> Install-Package SignalR.Proximity.Hosting
+PM> Install-Package SignalR.Proximity.AspNetCore.Extensions
 PM> Install-Package SignalR.Proximity.TS.ContractGenerator
 ```
 For TypeScript/React clients:
