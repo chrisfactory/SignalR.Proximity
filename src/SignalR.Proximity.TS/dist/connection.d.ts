@@ -13,6 +13,7 @@ export declare class ProximityConnection<TContract extends object> {
     /** Receives messages. */
     readonly client: ProximityClient<TContract>;
     private readonly _status;
+    private readonly _groups;
     private _starting?;
     /** Obtained from ProximityEndPoint.connect. */
     constructor(
