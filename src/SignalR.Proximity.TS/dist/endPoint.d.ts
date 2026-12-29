@@ -16,8 +16,8 @@ export declare class ProximityEndPoint {
     /** Sends this name in the "username" header and query string, for a server that reads it. It proves nothing. */
     withUserName(userName: string): this;
     /**
-     * Keeps trying for as long as the page is open, at the first start and after each cut.
-     * The attempts are more and more spaced out. They end with stop(), or when the server refuses the first start (401, 403, 404).
+     * Keeps trying for as long as the server is absent, at the first start and after each cut.
+     * The attempts are more and more spaced out. They end with stop(), or when the server refuses the connection, which onRefused tells.
      * @param maxDelay The longest delay between two attempts, in milliseconds.
      */
     keepConnected(maxDelay?: number): this;

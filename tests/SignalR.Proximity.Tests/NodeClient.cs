@@ -28,12 +28,12 @@ internal sealed class NodeClient : IAsyncDisposable
     /// <summary>Values that the handler read through the generated types.</summary>
     public string[] Read => [.. _events.Where(e => e.GetProperty("event").GetString() == "read").Select(e => e.GetProperty("value").GetString()!)];
 
-    public static async Task<NodeClient> StartAsync(string baseUrl, bool keepConnected = false, string logger = "", string path = "", int[]? delays = null, int? serverTimeout = null)
+    public static async Task<NodeClient> StartAsync(string baseUrl, bool keepConnected = false, string logger = "", string path = "", int[]? delays = null, int? serverTimeout = null, bool waits = false, int? badTokens = null)
     {
         var directory = Repository.PathOf("InteropDirectory");
         var script = Path.Combine(directory, "out", "client.mjs");
         Assert.True(File.Exists(script), $"{script} is missing: run 'npm ci' then 'npm test' in tests/interop first.");
-        var process = Process.Start(new ProcessStartInfo("node", [script, baseUrl, keepConnected ? "keepConnected" : JsonSerializer.Serialize(delays), logger, path, $"{serverTimeout}"])
+        var process = Process.Start(new ProcessStartInfo("node", [script, baseUrl, keepConnected ? "keepConnected" : JsonSerializer.Serialize(delays), logger, path, $"{serverTimeout}", waits ? "waits" : "", $"{badTokens}"])
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,

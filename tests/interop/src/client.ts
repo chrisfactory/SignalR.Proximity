@@ -25,6 +25,8 @@ const keepConnected = process.argv[3] === "keepConnected";
 if (keepConnected) endPoint.keepConnected(100);
 const delays: number[] | null = keepConnected ? null : JSON.parse(process.argv[3] || "null");
 if (delays) endPoint.withAutomaticReconnect(delays);
+let tokens = 0;
+if (process.argv[8]) endPoint.configureConnection(o => o.accessTokenFactory = () => ++tokens > Number(process.argv[8]) ? `t${tokens}` : JSON.parse("<html>"));
 const logger = process.argv[4];
 if (logger === "function") endPoint.withLogger(error => emit("logged", { message: error.message }));
 if (logger === "logger") endPoint.withLogger({ log: (level, message) => emit("logged", { level, message }) });
@@ -32,6 +34,7 @@ const connection = endPoint.connect(testContract, process.argv[5] || undefined);
 if (process.argv[6]) connection.hubConnection.serverTimeoutInMilliseconds = Number(process.argv[6]);
 connection.client.attach(handler);
 connection.onStateChanged(state => emit("state", { state }));
+const endRefusals = connection.onRefused(refusal => emit("refused", { statusCode: refusal.statusCode }));
 connection.onConnected(() => { throw new Error("careless subscriber"); });
 connection.onConnected(async () => { throw new Error("careless later"); });
 connection.onConnected(() => emit("connected", { state: connection.state }));
@@ -66,6 +69,11 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     forgetGroups: () => { connection.client.joinGroups("a"); },
     join: (...groups: string[]) => connection.client.joinGroups(...groups),
     quit: (...groups: string[]) => connection.client.quitGroups(...groups),
+    ignoreRefusals: endRefusals,
+    addCarelessCallbacks: () => {
+        connection.onRefused(() => { throw new Error("careless"); });
+        connection.onRefused(async () => { throw new Error("careless later"); });
+    },
     monitor: () => monitoring.start(),
     list: (user: string) => monitoring.notifier.toUsers(user).List(),
     disconnect: async (user: string, contracts?: string[]) => {
@@ -97,18 +105,16 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     sendStep: () => notifier.Move(step),
 };
 
-const starting = connection.start();
+const waits = !!process.argv[7];
+const starting = waits ? Promise.resolve() : connection.start();
 starting.catch(() => { }); // observed by the command "started"
 if (!keepConnected && !delays) await starting;
 emit("ready");
 
 for await (const line of createInterface({ input: process.stdin })) {
     const { id, command, args } = JSON.parse(line);
-    try {
-        emit("done", { id, result: await commands[command](...args) });
-    } catch (error) {
-        emit("done", { id, error: String(error) });
-    }
+    // Without waiting: a page can stop while it is starting.
+    (async () => commands[command](...args))().then(result => emit("done", { id, result }), error => emit("done", { id, error: String(error) }));
 }
 await monitoring.stop();
 await management.stop();

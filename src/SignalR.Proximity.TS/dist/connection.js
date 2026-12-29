@@ -14,15 +14,20 @@ export class ProximityConnection {
     /** Obtained from ProximityEndPoint.connect. */
     constructor(
     /** The connection of SignalR, for what this library does not cover. */
-    hubConnection, contract, _startPolicy, _returnPolicy, report) {
+    hubConnection, contract, _retries, report) {
         this.hubConnection = hubConnection;
-        this._startPolicy = _startPolicy;
-        this._returnPolicy = _returnPolicy;
+        this._retries = _retries;
         this._status = new ConnectionStatus(error => this._link.report(`A subscriber of the connection of ${this._link.contract} failed.`, error));
         this._link = new HubLink(hubConnection, contract.path, new SendQueue(), report);
         this._groups = new JoinedGroups(this._link);
         this.notifier = createNotifier(this._link, contract);
         this.client = new ProximityClient(hubConnection, contract, this._groups);
+        _retries.onProblem = (message, error) => report(`${message}: ${contract.path}.`, error);
+        _retries.onRefused = (refusal, isStart, isLast) => this._status.refused(refusal, isLast, () => {
+            // Whoever starts the connection has the error.
+            if (!isStart)
+                report(`The server refuses the connection of ${contract.path}.`, refusal.error);
+        });
         // During the attempts made here, their result tells what happens.
         hubConnection.onreconnecting(() => { if (!this._attempts?.running)
             this._status.change("Reconnecting"); });
@@ -30,10 +35,17 @@ export class ProximityConnection {
             // SignalR has brought the connection back: this attempt is not over yet.
             // Giving up is told by the state, as when SignalR gives up itself.
             if (!this._attempts && !this._stopping)
-                this._attempt("Reconnecting").catch(() => { });
+                this._attempt("Reconnecting", true).catch(() => { });
         });
-        hubConnection.onclose(() => { if (!this._attempts?.running)
-            this._status.change("Disconnected"); });
+        hubConnection.onclose(() => {
+            if (this._attempts?.running)
+                return;
+            // The hub failed just after it accepted the connection: SignalR gives up, although nobody asked for it.
+            if (this._retries.isReturning && !this._attempts && !this._stopping)
+                this._attempt("Reconnecting").catch(() => { });
+            else
+                this._status.change("Disconnected");
+        });
     }
     /** The identifier given by the server, null when disconnected. */
     get connectionId() {
@@ -59,6 +71,14 @@ export class ProximityConnection {
         return this._status.onStateChanged(callback);
     }
     /**
+     * Calls back when the server answers that it does not accept the connection: at a start, or when it comes back after a cut.
+     * With keepConnected() the attempts then end, and start() starts anew. Without any callback, a refusal after a cut is logged.
+     * @returns A function that ends the subscription.
+     */
+    onRefused(callback) {
+        return this._status.onRefused(callback);
+    }
+    /**
      * Connects, and tries again as the end point is told to, until the server can reach the connection.
      * Fails once it gives up, or when stop() ends the attempts.
      * The error goes to whoever awaits the result, or to the logger when nobody does.
@@ -77,6 +97,7 @@ export class ProximityConnection {
     }
     /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */
     stop() {
+        this._retries.isReturning = false;
         this._attempts?.cancellation.abort(new Error("The connection was stopped while it was starting."));
         this._attempts = undefined;
         this._stopping ?? (this._stopping = this._stop().finally(() => this._stopping = undefined));
@@ -86,23 +107,27 @@ export class ProximityConnection {
         await this._link.queue.flush(flushPatience);
         await this.hubConnection.stop();
     }
-    _attempt(state) {
+    /** @param isOpen SignalR has already opened the connection again: the first attempt starts from there. */
+    _attempt(state, isOpen = false) {
         const attempts = { result: Promise.resolve(), cancellation: new AbortController(), running: false };
         this._attempts = attempts;
-        attempts.result = Reported.of(this._run(attempts, state, this._stopping), `The connection of ${this._link.contract} could not start.`, this._link.report);
+        attempts.result = Reported.of(this._run(attempts, state, isOpen, this._stopping), `The connection of ${this._link.contract} could not start.`, this._link.report);
         return attempts.result;
     }
-    async _run(attempts, state, stopping) {
+    async _run(attempts, state, isOpen, stopping) {
         const stopped = attempts.cancellation.signal;
         await stopping?.catch(() => { }); // whoever stopped the connection has this error
         try {
             stopped.throwIfAborted();
             attempts.running = true;
-            this._returnPolicy.paused = true;
-            if (state === "Connecting")
+            this._retries.paused = true;
+            this._retries.isReturning = false;
+            if (state === "Connecting") {
+                this._retries.begin();
                 this._groups.forget();
+            }
             this._status.change(state);
-            await this._tryUntilReady(state === "Reconnecting", stopped);
+            await this._tryUntilReady(state === "Reconnecting", isOpen, stopped);
             stopped.throwIfAborted(); // stopped just as the answer came
         }
         catch (error) {
@@ -114,17 +139,17 @@ export class ProximityConnection {
             throw error;
         }
         this._attempts = undefined;
-        this._returnPolicy.paused = false;
+        this._retries.paused = false;
+        this._retries.connected();
         this._status.connected();
     }
-    /** @param isBack SignalR has already opened the connection again: the first attempt starts from there. */
-    async _tryUntilReady(isBack, stopped) {
-        const policy = isBack ? this._returnPolicy.policy : this._startPolicy;
+    async _tryUntilReady(isBack, isOpen, stopped) {
         const start = Date.now();
         for (let previousRetryCount = 0;; previousRetryCount++) {
             try {
-                if (!isBack || previousRetryCount > 0)
+                if (!isOpen)
                     await this.hubConnection.start();
+                isOpen = true;
                 stopped.throwIfAborted();
                 await unlessAborted(this._reach(isBack || previousRetryCount > 0), stopped);
                 return;
@@ -132,9 +157,12 @@ export class ProximityConnection {
             catch (error) {
                 // What is left still has to be sent: stop() closes the connection.
                 stopped.throwIfAborted();
+                if (isOpen)
+                    this._retries.notOpened(error);
+                isOpen = false;
                 await this.hubConnection.stop().catch(() => { });
                 stopped.throwIfAborted();
-                const delay = policy.nextRetryDelayInMilliseconds({ previousRetryCount, elapsedMilliseconds: Date.now() - start, retryReason: error });
+                const delay = this._retries.next({ previousRetryCount, elapsedMilliseconds: Date.now() - start, retryReason: error }, !isBack);
                 if (delay === null)
                     throw error;
                 await wait(delay, stopped);

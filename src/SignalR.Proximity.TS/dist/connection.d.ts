@@ -1,16 +1,16 @@
-import { HubConnection, IRetryPolicy } from "@microsoft/signalr";
+import { HubConnection } from "@microsoft/signalr";
 import { ProximityClient } from "./client.js";
 import { ProximityContract } from "./contract.js";
 import { Report } from "./log.js";
 import { ProximityNotifier } from "./notifier.js";
-import { SignalRPolicy } from "./retry.js";
+import { ConnectionRefusal } from "./refusal.js";
+import { Retries } from "./retry.js";
 import { ConnectionState } from "./status.js";
 /** A connection bound to a contract. */
 export declare class ProximityConnection<TContract extends object> {
     /** The connection of SignalR, for what this library does not cover. */
     readonly hubConnection: HubConnection;
-    private readonly _startPolicy;
-    private readonly _returnPolicy;
+    private readonly _retries;
     /** Sends messages. */
     readonly notifier: ProximityNotifier<TContract>;
     /** Receives messages. */
@@ -24,7 +24,7 @@ export declare class ProximityConnection<TContract extends object> {
     /** Obtained from ProximityEndPoint.connect. */
     constructor(
     /** The connection of SignalR, for what this library does not cover. */
-    hubConnection: HubConnection, contract: ProximityContract<TContract>, _startPolicy: IRetryPolicy, _returnPolicy: SignalRPolicy, report: Report);
+    hubConnection: HubConnection, contract: ProximityContract<TContract>, _retries: Retries, report: Report);
     /** The identifier given by the server, null when disconnected. */
     get connectionId(): string | null;
     /** Connected means ready to use: the server can reach the connection, and its groups are joined again. */
@@ -41,6 +41,12 @@ export declare class ProximityConnection<TContract extends object> {
      */
     onStateChanged(callback: (state: ConnectionState) => unknown): () => void;
     /**
+     * Calls back when the server answers that it does not accept the connection: at a start, or when it comes back after a cut.
+     * With keepConnected() the attempts then end, and start() starts anew. Without any callback, a refusal after a cut is logged.
+     * @returns A function that ends the subscription.
+     */
+    onRefused(callback: (refusal: ConnectionRefusal) => unknown): () => void;
+    /**
      * Connects, and tries again as the end point is told to, until the server can reach the connection.
      * Fails once it gives up, or when stop() ends the attempts.
      * The error goes to whoever awaits the result, or to the logger when nobody does.
@@ -49,9 +55,9 @@ export declare class ProximityConnection<TContract extends object> {
     /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */
     stop(): Promise<void>;
     private _stop;
+    /** @param isOpen SignalR has already opened the connection again: the first attempt starts from there. */
     private _attempt;
     private _run;
-    /** @param isBack SignalR has already opened the connection again: the first attempt starts from there. */
     private _tryUntilReady;
     /**
      * Waits until the server can reach the connection, then joins its groups again.

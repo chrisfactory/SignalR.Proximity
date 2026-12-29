@@ -1,4 +1,5 @@
 import type { HubConnectionState } from "@microsoft/signalr";
+import type { ConnectionRefusal } from "./refusal.js";
 
 export type ConnectionState = Exclude<`${HubConnectionState}`, "Disconnecting">;
 
@@ -6,6 +7,8 @@ export type ConnectionState = Exclude<`${HubConnectionState}`, "Disconnecting">;
 export class ConnectionStatus {
     private readonly _onConnected = new Set<{ callback: () => unknown }>();
     private readonly _onStateChanged = new Set<{ callback: (state: ConnectionState) => unknown }>();
+    private readonly _onRefused = new Set<{ callback: (refusal: ConnectionRefusal) => unknown }>();
+    private _lastRefusal?: () => void;
     private _state: ConnectionState = "Disconnected";
     private _calls: Promise<void> = Promise.resolve();
 
@@ -20,6 +23,21 @@ export class ConnectionStatus {
         if (this._state === state) return;
         this._state = state;
         this._call(this._onStateChanged, state);
+        if (state === "Disconnected") {
+            this._lastRefusal?.();
+            this._lastRefusal = undefined;
+        }
+    }
+
+    /**
+     * The server does not accept the connection.
+     * @param isLast The attempts end: it is told once the connection is disconnected, so that the page may start it again at once.
+     * @param otherwise Without any callback.
+     */
+    refused(refusal: ConnectionRefusal, isLast: boolean, otherwise: () => void): void {
+        const tell = () => this._onRefused.size > 0 ? this._call(this._onRefused, refusal) : otherwise();
+        if (isLast) this._lastRefusal = tell;
+        else tell();
     }
 
     /** Ready to use, for the first time or again. */
@@ -30,6 +48,10 @@ export class ConnectionStatus {
 
     onConnected(callback: () => unknown): () => void {
         return subscribe(this._onConnected, callback);
+    }
+
+    onRefused(callback: (refusal: ConnectionRefusal) => unknown): () => void {
+        return subscribe(this._onRefused, callback);
     }
 
     onStateChanged(callback: (state: ConnectionState) => unknown): () => void {

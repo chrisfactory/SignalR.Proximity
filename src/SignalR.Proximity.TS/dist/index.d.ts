@@ -7,3 +7,4 @@ export type { ConnectionState } from "./status.js";
 export type { ProximityClient } from "./client.js";
 export type { ProximityNotifier, Sender } from "./notifier.js";
 export type { ProximityContract, OverloadSignature } from "./contract.js";
+export type { ConnectionRefusal } from "./refusal.js";

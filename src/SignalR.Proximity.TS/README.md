@@ -87,16 +87,28 @@ await management.notifier.toUsers("ada").DisconnectSession(session);         // 
 They belong to the end point, and apply to the connections opened afterwards:
 ```ts
 const endPoint = new ProximityEndPoint("https://hub.example")
-    .keepConnected()                                                   // never gives up
+    .keepConnected()                                                   // waits for an absent server
     .configureConnection(o => o.accessTokenFactory = () => getToken()) // the HTTP options of SignalR
     .withUserName("JohnDoe");                                          // "username" header and query string: proves nothing
 ```
 **Staying connected.** The same rule applies to the first `start()` and after each cut:
 - by default, the client tries at once, then after 2, 10 and 30 seconds, and gives up;
-- `keepConnected()` tries for as long as the page is open, at most 30 seconds apart. `await cnx.start()` then lasts until the server is there;
+- `keepConnected()` tries for as long as the server is absent, at most 30 seconds apart, and stops when it refuses. `await cnx.start()` then lasts until the server is there;
 - `withAutomaticReconnect` takes your own delays, or an `IRetryPolicy` of `@microsoft/signalr`.
 
-`stop()` ends the attempts. A refusal of the server (401, 403 or 404) makes `start()` fail at once. After a cut, it goes to the logger once and the attempts go on: the server may only be restarting.
+`stop()` ends the attempts.
+
+**When the server refuses.** It answers 401, 403, 404, or a page to sign in: trying again is useless until something changes.
+```ts
+cnx.onRefused(refusal => { if (refusal.statusCode === 401) location.href = "/login"; });
+```
+- At the first `start()`, a refusal ends the attempts and makes `start()` fail.
+- After a cut, `keepConnected()` stops too, after one more attempt for a first 401: the session may just have been renewed. By default, the attempts go on until the last delay, and the refusal is told once.
+- A 404 after a successful connection is a server being replaced: it goes to the logger once, and the client waits.
+- Without any `onRefused`, a refusal after a cut goes to the logger.
+- An error of your own `accessTokenFactory`, or of the hub while it opens the connection, is not a refusal: it goes to the logger once, and the attempts go on.
+
+`start()` starts anew: join the groups again. When a page skips the negotiation of SignalR, or is redirected to another site, the browser hides the reason: a refusal then looks like an absent server.
 
 An attempt succeeds once the server can reach the page: what it sends from then on arrives. `start()`, the state `"Connected"` and `onConnected` all wait for this moment. A server that falls meanwhile, or does not answer within `cnx.hubConnection.serverTimeoutInMilliseconds` (30 seconds), is a failed attempt like any other.
 

@@ -54,10 +54,22 @@ namespace SignalR.Proximity
         IDisposable OnStateChanged(Func<HubConnectionState, Task> callback);
 
         /// <summary>
+        /// Calls back when the server answers that it does not accept the connection: at a start, or when it comes back after a cut.
+        /// With KeepConnected the attempts then end, and StartAsync starts anew. Otherwise the retry policy goes on, and this is told once.
+        /// Without any callback, the refusal goes to the logger. An error of the callback goes there too.
+        /// </summary>
+        /// <param name="callback">The callback, given the answer of the server. It runs in the background.</param>
+        /// <returns>The subscription, to dispose to end it.</returns>
+        IDisposable OnRefused(Action<ConnectionRefusal> callback);
+
+        /// <inheritdoc cref="OnRefused(Action{ConnectionRefusal})"/>
+        IDisposable OnRefused(Func<ConnectionRefusal, Task> callback);
+
+        /// <summary>
         /// Starts the connection, and waits until the server can reach it. An attempt that fails, or that the server leaves without answer, is followed by the next one of the retry policy.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>True if connected successfully, false otherwise: the retry policy has given up, or StopAsync has ended the attempts.</returns>
+        /// <returns>True if connected successfully, false otherwise: the retry policy has given up, the server refuses and KeepConnected is chosen, or StopAsync has ended the attempts.</returns>
         Task<bool> StartAsync(CancellationToken cancellationToken = default);
 
         /// <summary>

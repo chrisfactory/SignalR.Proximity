@@ -1,7 +1,7 @@
 import { HubConnectionBuilder } from "@microsoft/signalr";
 import { ProximityConnection } from "./connection.js";
 import { reportTo } from "./log.js";
-import { defaultDelays, endless, listOf, SignalRPolicy, tellingRefusal, untilRefused } from "./retry.js";
+import { defaultDelays, KeepConnectedPolicy, listOf, Retries } from "./retry.js";
 /** A server that hosts the hubs of contracts. Its settings apply to the connections opened afterwards. */
 export class ProximityEndPoint {
     /**
@@ -18,12 +18,12 @@ export class ProximityEndPoint {
         return this;
     }
     /**
-     * Keeps trying for as long as the page is open, at the first start and after each cut.
-     * The attempts are more and more spaced out. They end with stop(), or when the server refuses the first start (401, 403, 404).
+     * Keeps trying for as long as the server is absent, at the first start and after each cut.
+     * The attempts are more and more spaced out. They end with stop(), or when the server refuses the connection, which onRefused tells.
      * @param maxDelay The longest delay between two attempts, in milliseconds.
      */
     keepConnected(maxDelay = 30000) {
-        this._retryPolicy = endless(maxDelay);
+        this._retryPolicy = new KeepConnectedPolicy(maxDelay);
         return this;
     }
     /**
@@ -60,11 +60,12 @@ export class ProximityEndPoint {
             // WebSockets have no header in a browser.
             url += `?username=${encodeURIComponent(this._userName)}`;
         }
-        const report = reportTo(this._logger);
-        const afterCut = new SignalRPolicy(tellingRefusal(this._retryPolicy, error => report(`The server refuses the connection of ${contract.path}.`, error)));
-        const builder = new HubConnectionBuilder().withUrl(url, options).withAutomaticReconnect(afterCut);
+        const retries = new Retries(this._retryPolicy);
+        if (options.accessTokenFactory)
+            options.accessTokenFactory = retries.watch(options.accessTokenFactory);
+        const builder = new HubConnectionBuilder().withUrl(url, options).withAutomaticReconnect(retries);
         if (typeof this._logger === "object")
             builder.configureLogging(this._logger);
-        return new ProximityConnection(builder.build(), contract, untilRefused(this._retryPolicy), afterCut, report);
+        return new ProximityConnection(builder.build(), contract, retries, reportTo(this._logger));
     }
 }

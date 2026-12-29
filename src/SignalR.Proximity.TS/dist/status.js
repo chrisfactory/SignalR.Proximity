@@ -4,6 +4,7 @@ export class ConnectionStatus {
         this._onError = _onError;
         this._onConnected = new Set();
         this._onStateChanged = new Set();
+        this._onRefused = new Set();
         this._state = "Disconnected";
         this._calls = Promise.resolve();
     }
@@ -15,6 +16,22 @@ export class ConnectionStatus {
             return;
         this._state = state;
         this._call(this._onStateChanged, state);
+        if (state === "Disconnected") {
+            this._lastRefusal?.();
+            this._lastRefusal = undefined;
+        }
+    }
+    /**
+     * The server does not accept the connection.
+     * @param isLast The attempts end: it is told once the connection is disconnected, so that the page may start it again at once.
+     * @param otherwise Without any callback.
+     */
+    refused(refusal, isLast, otherwise) {
+        const tell = () => this._onRefused.size > 0 ? this._call(this._onRefused, refusal) : otherwise();
+        if (isLast)
+            this._lastRefusal = tell;
+        else
+            tell();
     }
     /** Ready to use, for the first time or again. */
     connected() {
@@ -23,6 +40,9 @@ export class ConnectionStatus {
     }
     onConnected(callback) {
         return subscribe(this._onConnected, callback);
+    }
+    onRefused(callback) {
+        return subscribe(this._onRefused, callback);
     }
     onStateChanged(callback) {
         return subscribe(this._onStateChanged, callback);

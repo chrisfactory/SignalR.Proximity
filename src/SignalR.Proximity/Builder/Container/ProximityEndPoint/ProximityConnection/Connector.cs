@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -17,21 +18,23 @@ namespace SignalR.Proximity
     /// </remarks>
     internal sealed class Connector
     {
+        /// <summary>More, a timer refuses.</summary>
+        private static readonly TimeSpan LongestWait = TimeSpan.FromDays(24);
+
         private readonly HubConnection _connection;
-        private readonly IRetryPolicy _policy;
-        private readonly SignalRPolicy _signalR;
+        private readonly Retries _retries;
         private readonly JoinedGroups _groups;
         private readonly ConnectionStatus _status;
         private readonly bool _isLocal;
         private readonly object _lock = new object();
         private Attempts? _current;
         private int _stops;
+        private int _lastStop;
 
-        public Connector(HubConnection connection, IRetryPolicy policy, SignalRPolicy signalR, JoinedGroups groups, ConnectionStatus status, IConnectionTransport? transport = null)
+        public Connector(HubConnection connection, Retries retries, JoinedGroups groups, ConnectionStatus status, IConnectionTransport? transport = null)
         {
             _connection = connection;
-            _policy = policy;
-            _signalR = signalR;
+            _retries = retries;
             _groups = groups;
             _status = status;
             _isLocal = transport != null;
@@ -41,10 +44,13 @@ namespace SignalR.Proximity
             connection.Reconnected += id => { Accepted(id); return Task.CompletedTask; };
         }
 
+        /// <summary>The number of the last stop. A start gives the one it knows: a later stop ends it.</summary>
+        public int LastStop { get { lock (_lock) return _lastStop; } }
+
         /// <summary>Waits until the connection is ready. False once the retry policy has given up, or when the connection is stopped.</summary>
-        public async Task<bool> StartAsync(CancellationToken cancellationToken)
+        public async Task<bool> StartAsync(int lastStop, CancellationToken cancellationToken)
         {
-            var attempts = await JoinAsync(cancellationToken).ConfigureAwait(false);
+            var attempts = await JoinAsync(lastStop, cancellationToken).ConfigureAwait(false);
             if (attempts == null)
                 return true;
             try
@@ -67,6 +73,7 @@ namespace SignalR.Proximity
             lock (_lock)
             {
                 _stops++;
+                _lastStop++;
                 attempts = _current;
                 if (attempts != null)
                     attempts.Ended = true;
@@ -80,18 +87,23 @@ namespace SignalR.Proximity
         public void Stopped()
         {
             lock (_lock)
+            {
                 _stops--;
+                _retries.IsReturning = false;
+            }
             Observe();
         }
 
         /// <summary>The attempts under way, or new ones. Null when the connection is ready.</summary>
-        private async Task<Attempts?> JoinAsync(CancellationToken cancellationToken)
+        private async Task<Attempts?> JoinAsync(int lastStop, CancellationToken cancellationToken)
         {
             while (true)
             {
                 Attempts ending;
                 lock (_lock)
                 {
+                    if (_lastStop != lastStop)
+                        return Attempts.Stopped();
                     Observe();
                     if (_current == null)
                     {
@@ -140,6 +152,12 @@ namespace SignalR.Proximity
                         _current ??= new Attempts(isStart: false);
                     _status.Change(HubConnectionState.Reconnecting);
                 }
+                else if (_connection.State == HubConnectionState.Disconnected && _stops == 0 && _retries.IsReturning)
+                {
+                    // The hub failed just after it accepted the connection: SignalR gives up, although nobody asked for it.
+                    _current ??= new Attempts(isStart: false);
+                    Begin(_current, accepted: false);
+                }
                 else if (_connection.State == HubConnectionState.Disconnected)
                 {
                     _status.Change(HubConnectionState.Disconnected);
@@ -165,7 +183,10 @@ namespace SignalR.Proximity
         private void Begin(Attempts attempts, bool accepted)
         {
             attempts.Running = true;
-            _signalR.Paused = true;
+            _retries.Paused = true;
+            _retries.IsReturning = false;
+            if (attempts.IsStart)
+                _retries.Begin();
             attempts.Run = Task.Run(() => RunAsync(attempts, accepted));
         }
 
@@ -173,15 +194,18 @@ namespace SignalR.Proximity
         {
             var token = attempts.Cancellation.Token;
             var context = new RetryContext();
+            var start = Stopwatch.GetTimestamp();
             try
             {
                 while (true)
                 {
+                    var isOpen = false;
                     try
                     {
                         if (!accepted)
                             await _connection.StartAsync(token).ConfigureAwait(false);
                         accepted = false;
+                        isOpen = true;
                         var id = _connection.ConnectionId;
                         await ReachAsync(id, joinAgain: !attempts.IsStart || context.PreviousRetryCount > 0, token).ConfigureAwait(false);
                         if (Ready(attempts, id))
@@ -192,8 +216,11 @@ namespace SignalR.Proximity
                     {
                         context.RetryReason = ex;
                     }
+                    if (isOpen)
+                        _retries.NotOpened(context.RetryReason!);
                     await CloseAsync().ConfigureAwait(false);
-                    var delay = _policy.NextRetryDelay(context);
+                    context.ElapsedTime = Stopwatch.GetElapsedTime(start);
+                    var delay = _retries.Next(context, attempts.IsStart);
                     context.PreviousRetryCount++;
                     if (delay == null)
                         break;
@@ -221,7 +248,7 @@ namespace SignalR.Proximity
             {
                 // The time SignalR leaves to a server that says nothing: this one may say that it is alive, and never answer.
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                limit.CancelAfter(_connection.ServerTimeout);
+                limit.CancelAfter(_connection.ServerTimeout < LongestWait ? _connection.ServerTimeout : LongestWait);
                 try
                 {
                     await _groups.AskNothingAsync(limit.Token).ConfigureAwait(false);
@@ -251,7 +278,8 @@ namespace SignalR.Proximity
                 if (!IsOpen(id))
                     return false;
                 _current = null;
-                _signalR.Paused = false;
+                _retries.Paused = false;
+                _retries.Connected();
                 _status.Connected();
                 attempts.Result.TrySetResult(true);
                 // Cut just now: the event was not for us.
@@ -290,6 +318,14 @@ namespace SignalR.Proximity
         private sealed class Attempts
         {
             public Attempts(bool isStart) => IsStart = isStart;
+
+            /// <summary>None: the connection was stopped after the call to start it.</summary>
+            public static Attempts Stopped()
+            {
+                var none = new Attempts(isStart: true) { Ended = true };
+                none.Result.SetResult(false);
+                return none;
+            }
 
             /// <summary>Asked by the application, otherwise the return after a cut.</summary>
             public bool IsStart { get; }
