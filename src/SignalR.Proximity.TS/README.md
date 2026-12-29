@@ -35,6 +35,7 @@ await cnx.stop();
 - The object to attach must have every method of the contract. To stop receiving, give the same object to `cnx.client.detach`.
 - Messages leave in the order of the calls, as they were at the time of the call. `stop()` first sends what is left, and gives up when nothing has left for five seconds.
 - The targets are `toAll`, `toAllExcept`, `toOthers`, `toUsers`, `toGroups`, `toGroupExcept`, `toOthersInGroup` and `toClients`, as in .NET.
+- When the server maps the hub on a path of its own, with `UsePatternProvider` for example, give it: `endPoint.connect(orders, "/orders")`.
 - An overloaded method is chosen from the number of arguments.
 
 ## Errors and logs
@@ -72,7 +73,7 @@ const endPoint = new ProximityEndPoint("https://hub.example")
 - `keepConnected()` tries for as long as the page is open, at most 30 seconds apart. `await cnx.start()` then lasts until the server is there;
 - `withAutomaticReconnect` takes your own delays, or an `IRetryPolicy` of `@microsoft/signalr`.
 
-`stop()` ends the attempts. So does a refusal of the server (401, 403 or 404): `start()` fails, or the refusal goes to the logger when it happens after a cut.
+`stop()` ends the attempts. A refusal of the server (401, 403 or 404) makes `start()` fail at once. After a cut, it goes to the logger once and the attempts go on: the server may only be restarting.
 
 **Knowing when it is back.** What is sent during a cut is lost: read your data again each time the connection is ready, groups joined again, the first time included.
 ```ts

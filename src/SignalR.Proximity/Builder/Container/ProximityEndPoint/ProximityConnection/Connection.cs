@@ -16,6 +16,7 @@ namespace SignalR.Proximity
         private readonly Lazy<IClient<TContract>> _client;
         private readonly JoinedGroups _groups;
         private readonly ConnectionStatus _status;
+        private volatile Task _stopping = Task.CompletedTask;
         private CancellationTokenSource _stopped = new CancellationTokenSource();
 
         public Connection(
@@ -73,34 +74,36 @@ namespace SignalR.Proximity
         public async Task<bool> StartAsync(CancellationToken cancellationToken = default)
         {
             var stopped = Volatile.Read(ref _stopped).Token;
+            // Otherwise this start would find the connection still open, then lose it. Whoever stops it has the error of the stop.
+            await _stopping.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            cancellationToken.ThrowIfCancellationRequested();
             if (_connection.State == HubConnectionState.Disconnected)
-            {
                 _groups.Forget();
-                _status.Starting();
-            }
-            var started = false;
+            _status.Starting();
             try
             {
                 using var ends = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopped);
-                started = await _connection.StartWithRetryAsync(_policy, ends.Token).ConfigureAwait(false);
+                return await _connection.StartWithRetryAsync(_policy, ends.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stopped.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
                 // StopAsync ends the attempts.
+                return false;
             }
             finally
             {
-                if (started)
-                    _status.Started();
-                else
-                    _status.NotStarted();
+                _status.Started();
             }
-            return started;
         }
 
-        public async Task StopAsync(CancellationToken cancellationToken = default)
+        public Task StopAsync(CancellationToken cancellationToken = default)
         {
             Interlocked.Exchange(ref _stopped, new CancellationTokenSource()).Cancel();
+            return _stopping = SendThenStopAsync(cancellationToken);
+        }
+
+        private async Task SendThenStopAsync(CancellationToken cancellationToken)
+        {
             try
             {
                 await (cancellationToken.CanBeCanceled ? Queue.FlushAsync(cancellationToken) : Queue.FlushAsync(FlushTimeout)).ConfigureAwait(false);

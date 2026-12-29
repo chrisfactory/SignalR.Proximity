@@ -64,6 +64,19 @@ public class InteropTests
         Assert.Equal([3, 3, 1, 2, 1], node.Received.Select(m => m.GetProperty("args").GetArrayLength()));
     }
 
+    [Theory]
+    [InlineData("chat")]
+    [InlineData("/chat")]
+    public async Task A_hub_on_another_path_is_reachable(string path)
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.UsePatternProvider((_, _) => "/chat")));
+        await using var node = await NodeClient.StartAsync(server.Url, path: path);
+
+        await node.GetAsync("send", "Text", "hello");
+
+        await Eventually.TrueAsync(() => node.Received.Length == 1);
+    }
+
     [Fact]
     public async Task An_object_without_a_method_of_the_contract_is_refused()
     {

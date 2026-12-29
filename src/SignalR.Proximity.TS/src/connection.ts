@@ -21,6 +21,7 @@ export class ProximityConnection<TContract extends object> {
     private readonly _status = new ConnectionStatus(error => this._link.report(`A subscriber of the connection of ${this._link.contract} failed.`, error));
     private readonly _groups: JoinedGroups;
     private readonly _link: HubLink;
+    private _stopping?: Promise<void>;
     private _starting?: { result: Promise<void>; cancellation: AbortController };
 
     /** Obtained from ProximityEndPoint.connect. */
@@ -77,34 +78,47 @@ export class ProximityConnection<TContract extends object> {
      */
     start(): Promise<void> {
         if (this._starting) return this._starting.result;
-        if (this.hubConnection.state === HubConnectionState.Connected) return Promise.resolve();
-        // Coming back or stopping: SignalR explains it.
-        if (this.hubConnection.state !== HubConnectionState.Disconnected) return this.hubConnection.start();
-
+        if (!this._stopping) {
+            if (this.hubConnection.state === HubConnectionState.Connected) return Promise.resolve();
+            // Coming back or closing: SignalR explains it.
+            if (this.hubConnection.state !== HubConnectionState.Disconnected) return this.hubConnection.start();
+        }
         const cancellation = new AbortController();
-        const starting = this._startWithRetry(cancellation.signal).finally(() => this._starting = undefined);
+        const starting = this._startWithRetry(cancellation.signal, this._stopping);
         const result = Reported.of(starting, `The connection of ${this._link.contract} could not start.`, this._link.report);
         this._starting = { result, cancellation };
         return result;
     }
 
     /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */
-    async stop(): Promise<void> {
+    stop(): Promise<void> {
         this._starting?.cancellation.abort(new Error("The connection was stopped while it was starting."));
+        this._starting = undefined;
+        this._stopping ??= this._stop().finally(() => this._stopping = undefined);
+        return this._stopping;
+    }
+
+    private async _stop(): Promise<void> {
         await this._link.queue.flush(flushPatience);
         await this.hubConnection.stop();
     }
 
-    private async _startWithRetry(stopped: AbortSignal): Promise<void> {
+    private async _startWithRetry(stopped: AbortSignal, stopping: Promise<void> | undefined): Promise<void> {
+        await stopping?.catch(() => { }); // whoever stopped the connection has this error
         const start = Date.now();
-        this._groups.forget();
-        this._status.change("Connecting");
         try {
+            stopped.throwIfAborted();
+            this._groups.forget();
+            this._status.change("Connecting");
             for (let previousRetryCount = 0; !await this._tryStart(previousRetryCount, start, stopped); previousRetryCount++);
+            stopped.throwIfAborted();
         } catch (error) {
-            this._status.change("Disconnected");
+            // Before telling it: the application may start again at once. Another start may already have replaced this one.
+            if (!stopped.aborted) this._starting = undefined;
+            if (!this._starting) this._status.change("Disconnected");
             throw error;
         }
+        this._starting = undefined;
         this._status.connected();
     }
 

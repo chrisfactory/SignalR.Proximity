@@ -16,6 +16,7 @@ export declare class ProximityConnection<TContract extends object> {
     private readonly _status;
     private readonly _groups;
     private readonly _link;
+    private _stopping?;
     private _starting?;
     /** Obtained from ProximityEndPoint.connect. */
     constructor(
@@ -43,6 +44,7 @@ export declare class ProximityConnection<TContract extends object> {
     start(): Promise<void>;
     /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */
     stop(): Promise<void>;
+    private _stop;
     private _startWithRetry;
     private _tryStart;
 }

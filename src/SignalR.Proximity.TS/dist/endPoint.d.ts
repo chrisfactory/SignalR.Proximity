@@ -17,7 +17,7 @@ export declare class ProximityEndPoint {
     withUserName(userName: string): this;
     /**
      * Keeps trying for as long as the page is open, at the first start and after each cut.
-     * The attempts are more and more spaced out, and only end with stop() or when the server refuses the connection (401, 403, 404).
+     * The attempts are more and more spaced out. They end with stop(), or when the server refuses the first start (401, 403, 404).
      * @param maxDelay The longest delay between two attempts, in milliseconds.
      */
     keepConnected(maxDelay?: number): this;
@@ -36,6 +36,7 @@ export declare class ProximityEndPoint {
     /**
      * Opens a contract. The connection still has to be started.
      * @param contract The object generated for the contract.
+     * @param path The path of the hub, when the server does not map it on the one of its contract.
      */
-    connect<TContract extends object>(contract: ProximityContract<TContract>): ProximityConnection<TContract>;
+    connect<TContract extends object>(contract: ProximityContract<TContract>, path?: string): ProximityConnection<TContract>;
 }

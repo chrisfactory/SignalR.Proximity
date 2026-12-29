@@ -26,7 +26,7 @@ if (keepConnected) endPoint.keepConnected(100);
 const logger = process.argv[4];
 if (logger === "function") endPoint.withLogger(error => emit("logged", { message: error.message }));
 if (logger === "logger") endPoint.withLogger({ log: (level, message) => emit("logged", { level, message }) });
-const connection = endPoint.connect(testContract);
+const connection = endPoint.connect(testContract, process.argv[5] || undefined);
 connection.client.attach(handler);
 connection.onStateChanged(state => emit("state", { state }));
 connection.onConnected(() => { throw new Error("careless subscriber"); });
@@ -57,6 +57,16 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     quit: (...groups: string[]) => connection.client.quitGroups(...groups),
     start: () => connection.start(),
     connectionId: () => connection.connectionId,
+    // An application that wants its connection back, whatever ended it.
+    restartWhenDisconnected: () => {
+        const end = connection.onStateChanged(state => {
+            if (state !== "Disconnected") return;
+            end();
+            connection.start().catch(error => emit("restartFailed", { error: String(error) }));
+        });
+    },
+    stopThenStart: () => { connection.stop(); return connection.start(); },
+    startThenStop: () => { connection.start().catch(() => { }); return connection.stop(); },
     started: () => starting,
     stop: () => connection.stop(),
     state: () => connection.state,
