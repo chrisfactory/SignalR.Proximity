@@ -1,5 +1,6 @@
 import { HubConnectionState } from "@microsoft/signalr";
 import { ProximityClient } from "./client";
+import { JoinedGroups } from "./groups";
 import { createNotifier } from "./notifier";
 import { wait } from "./retry";
 import { ConnectionStatus } from "./status";
@@ -12,10 +13,16 @@ export class ProximityConnection {
         this.hubConnection = hubConnection;
         this._retryPolicy = _retryPolicy;
         this._status = new ConnectionStatus(error => console.error("A subscriber of the connection failed.", error));
+        this._groups = new JoinedGroups(hubConnection, error => console.error(error));
         this.notifier = createNotifier(hubConnection, contract);
-        this.client = new ProximityClient(hubConnection, contract);
+        this.client = new ProximityClient(hubConnection, contract, this._groups);
         hubConnection.onreconnecting(() => this._status.change("Reconnecting"));
-        hubConnection.onreconnected(() => this._status.connected());
+        hubConnection.onreconnected(async () => {
+            await this._groups.joinAgain();
+            // Cut again meanwhile: the next return tells it.
+            if (hubConnection.state === HubConnectionState.Connected)
+                this._status.connected();
+        });
         hubConnection.onclose(() => this._status.change("Disconnected"));
     }
     /** The identifier given by the server, null when disconnected. */
@@ -64,6 +71,7 @@ export class ProximityConnection {
     }
     async _startWithRetry(stopped) {
         const start = Date.now();
+        this._groups.forget();
         this._status.change("Connecting");
         try {
             for (let previousRetryCount = 0; !await this._tryStart(previousRetryCount, start, stopped); previousRetryCount++)

@@ -1,5 +1,6 @@
 import type { HubConnection } from "@microsoft/signalr";
 import { keyFor, ProximityContract, Signature } from "./contract";
+import { interact, Scope } from "./interact";
 
 /** Sends the methods of a contract to the participants it targets. */
 export interface ProximityNotifier<TContract> {
@@ -33,21 +34,17 @@ type Sending<TMethod> =
     : never;
 
 export function createNotifier<TContract>(connection: HubConnection, contract: ProximityContract<TContract>): ProximityNotifier<TContract> {
-    const to = (Request: string, Argument: string | null = null, Arguments: string[] | null = null) => {
-        const methods = Object.entries<Signature>(contract.signatures).map(([name, signature]) => [name, async (...args: unknown[]) => {
-            const request = { Scope: { Request, Argument, Arguments }, Argument: keyFor(name, signature, args.length), Arguments: null };
-            await connection.invoke("Interact", request, args);
-        }]);
-        return Object.fromEntries(methods) as Sender<TContract>;
-    };
+    const to = (scope: Scope) => Object.fromEntries(Object.entries<Signature>(contract.signatures).map(([name, signature]) =>
+        [name, async (...args: unknown[]) => interact(connection, scope, keyFor(name, signature, args.length), args)]
+    )) as Sender<TContract>;
     return {
-        toAll: () => to("Notify.All"),
-        toAllExcept: (...connectionIds) => to("Notify.All.Except", null, connectionIds),
-        toOthers: () => to("Notify.Others"),
-        toUsers: (...userIds) => to("Notify.Users", null, userIds),
-        toGroups: (...groups) => to("Notify.Groups", null, groups),
-        toGroupExcept: (group, ...connectionIds) => to("Notify.Group.Except", group, connectionIds),
-        toOthersInGroup: group => to("Notify.Others.In.Group", group),
-        toClients: (...connectionIds) => to("Notify.Clients", null, connectionIds),
+        toAll: () => to({ Request: "Notify.All" }),
+        toAllExcept: (...connectionIds) => to({ Request: "Notify.All.Except", Arguments: connectionIds }),
+        toOthers: () => to({ Request: "Notify.Others" }),
+        toUsers: (...userIds) => to({ Request: "Notify.Users", Arguments: userIds }),
+        toGroups: (...groups) => to({ Request: "Notify.Groups", Arguments: groups }),
+        toGroupExcept: (group, ...connectionIds) => to({ Request: "Notify.Group.Except", Argument: group, Arguments: connectionIds }),
+        toOthersInGroup: group => to({ Request: "Notify.Others.In.Group", Argument: group }),
+        toClients: (...connectionIds) => to({ Request: "Notify.Clients", Arguments: connectionIds }),
     };
 }

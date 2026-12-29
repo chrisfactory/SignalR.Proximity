@@ -1,6 +1,7 @@
 import { HubConnection, HubConnectionState, IRetryPolicy } from "@microsoft/signalr";
 import { ProximityClient } from "./client";
 import { ProximityContract } from "./contract";
+import { JoinedGroups } from "./groups";
 import { createNotifier, ProximityNotifier } from "./notifier";
 import { wait } from "./retry";
 import { ConnectionState, ConnectionStatus } from "./status";
@@ -12,6 +13,7 @@ export class ProximityConnection<TContract extends object> {
     /** Receives messages. */
     readonly client: ProximityClient<TContract>;
     private readonly _status = new ConnectionStatus(error => console.error("A subscriber of the connection failed.", error));
+    private readonly _groups: JoinedGroups;
     private _starting?: { result: Promise<void>; cancellation: AbortController };
 
     /** Obtained from ProximityEndPoint.connect. */
@@ -21,10 +23,15 @@ export class ProximityConnection<TContract extends object> {
         contract: ProximityContract<TContract>,
         private readonly _retryPolicy: IRetryPolicy
     ) {
+        this._groups = new JoinedGroups(hubConnection, error => console.error(error));
         this.notifier = createNotifier(hubConnection, contract);
-        this.client = new ProximityClient(hubConnection, contract);
+        this.client = new ProximityClient(hubConnection, contract, this._groups);
         hubConnection.onreconnecting(() => this._status.change("Reconnecting"));
-        hubConnection.onreconnected(() => this._status.connected());
+        hubConnection.onreconnected(async () => {
+            await this._groups.joinAgain();
+            // Cut again meanwhile: the next return tells it.
+            if (hubConnection.state === HubConnectionState.Connected) this._status.connected();
+        });
         hubConnection.onclose(() => this._status.change("Disconnected"));
     }
 
@@ -78,6 +85,7 @@ export class ProximityConnection<TContract extends object> {
 
     private async _startWithRetry(stopped: AbortSignal): Promise<void> {
         const start = Date.now();
+        this._groups.forget();
         this._status.change("Connecting");
         try {
             for (let previousRetryCount = 0; !await this._tryStart(previousRetryCount, start, stopped); previousRetryCount++);

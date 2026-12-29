@@ -37,6 +37,13 @@ await cnx.stop();
 - The targets are `toAll`, `toAllExcept`, `toOthers`, `toUsers`, `toGroups`, `toGroupExcept`, `toOthersInGroup` and `toClients`, as in .NET.
 - An overloaded method is chosen from the number of arguments.
 
+## Groups
+```ts
+await cnx.client.joinGroups("red", "blue");   // once the connection is started
+await cnx.client.quitGroups("red");
+```
+When the server refuses one group, none is joined and the call fails. After a cut, the client joins its groups again by itself: the server evaluates its policy again, and a refusal is logged. After `stop()`, or once the client has given up, `start()` starts anew: join the groups again.
+
 ## Settings
 They belong to the end point, and apply to the connections opened afterwards:
 ```ts
@@ -52,7 +59,7 @@ const endPoint = new ProximityEndPoint("https://hub.example")
 
 `stop()` ends the attempts. So does a refusal of the server (401, 403 or 404): `start()` fails, or the refusal is written to the console when it happens after a cut.
 
-**Knowing when it is back.** What is sent during a cut is lost: read your data again each time the connection is ready, the first time included.
+**Knowing when it is back.** What is sent during a cut is lost: read your data again each time the connection is ready, groups joined again, the first time included.
 ```ts
 cnx.onConnected(() => refreshAll());
 const end = cnx.onStateChanged(state => showBanner(state));   // "Connecting", "Connected", "Reconnecting", "Disconnected"

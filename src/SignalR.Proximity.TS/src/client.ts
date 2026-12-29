@@ -1,5 +1,6 @@
 import type { HubConnection } from "@microsoft/signalr";
 import { keysOf, ProximityContract, Signature } from "./contract";
+import type { JoinedGroups } from "./groups";
 
 type Handler = (...args: unknown[]) => unknown;
 
@@ -8,7 +9,11 @@ export class ProximityClient<TContract extends object> {
     private readonly _attached = new Map<TContract, { key: string; handler: Handler }[]>();
 
     /** Obtained from the connection. */
-    constructor(private readonly _connection: HubConnection, private readonly _contract: ProximityContract<TContract>) {
+    constructor(
+        private readonly _connection: HubConnection,
+        private readonly _contract: ProximityContract<TContract>,
+        private readonly _groups: JoinedGroups
+    ) {
     }
 
     /**
@@ -35,5 +40,18 @@ export class ProximityClient<TContract extends object> {
     detach(instance: TContract): void {
         for (const { key, handler } of this._attached.get(instance) ?? []) this._connection.off(key, handler);
         this._attached.delete(instance);
+    }
+
+    /**
+     * Joins these groups, once the connection is started. Fails when the connection is closed or when the server refuses a group: none is then joined.
+     * A connection that comes back by itself after a cut joins them again.
+     */
+    joinGroups(...groups: string[]): Promise<void> {
+        return this._groups.join(groups);
+    }
+
+    /** Quits these groups. Fails when the connection is closed. */
+    quitGroups(...groups: string[]): Promise<void> {
+        return this._groups.quit(groups);
     }
 }

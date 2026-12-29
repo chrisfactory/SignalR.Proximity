@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
@@ -150,19 +149,5 @@ public class ReconnectionTests
         await sender.Notifier.ToGroups("before").NotifyAndWaitAsync(t => t.Text("before"));
         await Task.Delay(Eventually.Quiet);
         Assert.DoesNotContain("before", receiver.Received);
-    }
-
-    /// <summary>Knows the request behind each connection, and can cut it as a failing network does.</summary>
-    private sealed class Network : IUserIdProvider
-    {
-        private readonly ConcurrentDictionary<string, HttpContext> _requests = new();
-
-        public string? GetUserId(HubConnectionContext connection)
-        {
-            _requests[connection.ConnectionId] = connection.GetHttpContext()!;
-            return null;
-        }
-
-        public void Cut(string connectionId) => _requests[connectionId].Abort();
     }
 }

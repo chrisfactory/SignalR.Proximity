@@ -1,20 +1,15 @@
 import { keyFor } from "./contract";
+import { interact } from "./interact";
 export function createNotifier(connection, contract) {
-    const to = (Request, Argument = null, Arguments = null) => {
-        const methods = Object.entries(contract.signatures).map(([name, signature]) => [name, async (...args) => {
-                const request = { Scope: { Request, Argument, Arguments }, Argument: keyFor(name, signature, args.length), Arguments: null };
-                await connection.invoke("Interact", request, args);
-            }]);
-        return Object.fromEntries(methods);
-    };
+    const to = (scope) => Object.fromEntries(Object.entries(contract.signatures).map(([name, signature]) => [name, async (...args) => interact(connection, scope, keyFor(name, signature, args.length), args)]));
     return {
-        toAll: () => to("Notify.All"),
-        toAllExcept: (...connectionIds) => to("Notify.All.Except", null, connectionIds),
-        toOthers: () => to("Notify.Others"),
-        toUsers: (...userIds) => to("Notify.Users", null, userIds),
-        toGroups: (...groups) => to("Notify.Groups", null, groups),
-        toGroupExcept: (group, ...connectionIds) => to("Notify.Group.Except", group, connectionIds),
-        toOthersInGroup: group => to("Notify.Others.In.Group", group),
-        toClients: (...connectionIds) => to("Notify.Clients", null, connectionIds),
+        toAll: () => to({ Request: "Notify.All" }),
+        toAllExcept: (...connectionIds) => to({ Request: "Notify.All.Except", Arguments: connectionIds }),
+        toOthers: () => to({ Request: "Notify.Others" }),
+        toUsers: (...userIds) => to({ Request: "Notify.Users", Arguments: userIds }),
+        toGroups: (...groups) => to({ Request: "Notify.Groups", Arguments: groups }),
+        toGroupExcept: (group, ...connectionIds) => to({ Request: "Notify.Group.Except", Argument: group, Arguments: connectionIds }),
+        toOthersInGroup: group => to({ Request: "Notify.Others.In.Group", Argument: group }),
+        toClients: (...connectionIds) => to({ Request: "Notify.Clients", Arguments: connectionIds }),
     };
 }

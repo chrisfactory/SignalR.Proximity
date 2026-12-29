@@ -224,6 +224,7 @@ const endPoint = new ProximityEndPoint("https://hub.example");
 const cnx = endPoint.connect(myNotificationContract);
 cnx.client.attach({ MyNotification: message => console.log(message) });
 await cnx.start();
+await cnx.client.joinGroups("red");
 await cnx.notifier.toGroups("red", "blue").MyNotification("hello");
 ```
 Each build writes the files that are missing or outdated, and fails when it cannot. The editor alone writes nothing.

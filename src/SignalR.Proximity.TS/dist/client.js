@@ -2,9 +2,10 @@ import { keysOf } from "./contract";
 /** Receives the messages of a contract. */
 export class ProximityClient {
     /** Obtained from the connection. */
-    constructor(_connection, _contract) {
+    constructor(_connection, _contract, _groups) {
         this._connection = _connection;
         this._contract = _contract;
+        this._groups = _groups;
         this._attached = new Map();
     }
     /**
@@ -34,5 +35,16 @@ export class ProximityClient {
         for (const { key, handler } of this._attached.get(instance) ?? [])
             this._connection.off(key, handler);
         this._attached.delete(instance);
+    }
+    /**
+     * Joins these groups, once the connection is started. Fails when the connection is closed or when the server refuses a group: none is then joined.
+     * A connection that comes back by itself after a cut joins them again.
+     */
+    joinGroups(...groups) {
+        return this._groups.join(groups);
+    }
+    /** Quits these groups. Fails when the connection is closed. */
+    quitGroups(...groups) {
+        return this._groups.quit(groups);
     }
 }
