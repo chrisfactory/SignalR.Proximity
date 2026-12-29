@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+    branches: [master,vNext]
+  # Whatever the target: a pull request may be stacked on another one.
+  pull_request:
+  # Called by release.yml: nothing is published unless these tests pass.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: .NET, generator and TypeScript interop
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22.x'
+
+    # Building first writes the TypeScript contracts used by the interop client.
+    - name: Build
+      run: dotnet build tests/SignalR.Proximity.Tests
+
+    - name: Type-check and bundle the TypeScript client
+      working-directory: ./tests/interop
+      run: |
+        npm ci
+        npm test
+
+    - name: Test
+      run: dotnet test tests/SignalR.Proximity.Tests --no-build

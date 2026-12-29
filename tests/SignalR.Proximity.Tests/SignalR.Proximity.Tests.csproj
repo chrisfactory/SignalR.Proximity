@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SignalR.Proximity.Hosting\SignalR.Proximity.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\SignalR.Proximity.TS.ContractGenerator\SignalR.Proximity.TS.ContractGenerator.csproj" Aliases="generator" />
+    <ProjectReference Include="..\..\src\SignalR.Proximity\SignalR.Proximity.csproj" />
+    <ProjectReference Include="..\SignalR.Proximity.Tests.Contracts\SignalR.Proximity.Tests.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="InteropDirectory" Value="$(MSBuildProjectDirectory)\..\interop" />
+  </ItemGroup>
+
+</Project>

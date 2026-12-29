@@ -1,0 +1,36 @@
+// Driven by NodeClient.cs: commands arrive on stdin, events leave on stdout, one JSON object per line.
+import { createInterface } from "node:readline";
+import { ProximityBuilder } from "@signalr-proximity/client";
+import type { ITestContract } from "./generated/ITestContract";
+import { testContractPath, testContractSignatures } from "./generated/ITestContract";
+
+const emit = (event: string, data: object = {}) => console.log(JSON.stringify({ event, ...data }));
+const received = (method: keyof ITestContract) => (...args: unknown[]) => emit("received", { method, args });
+
+class Handler implements ITestContract {
+    Text = received("Text");
+    TwoTexts = received("TwoTexts");
+}
+
+const connection = new ProximityBuilder().withBaseUrl(process.argv[2]).withPath(testContractPath).withUserName("node").build();
+connection.attachClient(new Handler(), testContractSignatures);
+
+const notifier = connection.createNotifier<ITestContract>(testContractSignatures);
+const commands: Record<string, (...args: any[]) => unknown> = {
+    send: (method: keyof ITestContract, ...args: unknown[]) => (notifier[method] as (...a: unknown[]) => unknown)(...args),
+};
+
+await connection.start();
+emit("ready");
+
+for await (const line of createInterface({ input: process.stdin })) {
+    const { id, command, args } = JSON.parse(line);
+    try {
+        await commands[command](...args);
+        emit("done", { id });
+    } catch (error) {
+        emit("done", { id, error: String(error) });
+    }
+}
+await connection.stop();
+process.exit(0);

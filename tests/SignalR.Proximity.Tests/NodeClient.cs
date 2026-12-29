@@ -1,0 +1,73 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+
+namespace SignalR.Proximity.Tests;
+
+/// <summary>Drives the real TypeScript client (tests/interop) in a Node process, one JSON line per event.</summary>
+internal sealed class NodeClient : IAsyncDisposable
+{
+    private readonly Process _process;
+    private readonly ConcurrentQueue<JsonElement> _events = new();
+    private readonly ConcurrentQueue<string> _errors = new();
+
+    private NodeClient(Process process) => _process = process;
+
+    /// <summary>Messages received by the attached handler: { method, args }.</summary>
+    public JsonElement[] Received => [.. _events.Where(e => e.GetProperty("event").GetString() == "received")];
+
+    public static async Task<NodeClient> StartAsync(string baseUrl)
+    {
+        var directory = Path.GetFullPath(typeof(NodeClient).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "InteropDirectory").Value!.Replace('\\', '/'));
+        var script = Path.Combine(directory, "out", "client.mjs");
+        Assert.True(File.Exists(script), $"{script} is missing: run 'npm ci' then 'npm test' in tests/interop first.");
+        var process = Process.Start(new ProcessStartInfo("node", [script, baseUrl])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new System.Text.UTF8Encoding(false),
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+        })!;
+        var client = new NodeClient(process);
+        process.OutputDataReceived += (_, e) => { if (e.Data?.StartsWith('{') == true) client._events.Enqueue(JsonDocument.Parse(e.Data).RootElement); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data != null) client._errors.Enqueue(e.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        await client.WaitAsync("ready");
+        return client;
+    }
+
+    /// <summary>Runs a command of the script and waits for its result.</summary>
+    public async Task<JsonElement> RunAsync(string command, params object?[] args)
+    {
+        var id = Guid.NewGuid().ToString();
+        await _process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { id, command, args }));
+        await _process.StandardInput.FlushAsync();
+        return await WaitAsync("done", id);
+    }
+
+    private async Task<JsonElement> WaitAsync(string name, string? id = null)
+    {
+        JsonElement? found = null;
+        await Eventually.TrueAsync(() =>
+        {
+            Assert.False(_process.HasExited, "Node stopped: " + string.Join('\n', _errors));
+            foreach (var e in _events)
+                if (e.GetProperty("event").GetString() == name && (id == null || e.GetProperty("id").GetString() == id))
+                    found = e;
+            return found != null;
+        }, $"No '{name}' event from Node. {string.Join('\n', _errors)}");
+        return found!.Value;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _process.StandardInput.Close();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try { await _process.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException) { _process.Kill(entireProcessTree: true); }
+        _process.Dispose();
+    }
+}
