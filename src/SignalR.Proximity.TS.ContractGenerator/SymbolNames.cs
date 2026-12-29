@@ -18,10 +18,10 @@ namespace SignalR.Proximity.TS.ContractGenerator
                 return ContractNaming.Array(Type(array.ElementType), array.Rank);
             if (type.TypeKind == TypeKind.Dynamic)
                 return new TypeName("System.Object", "System.Object");
-            if (type is not INamedTypeSymbol named)
+            if (type is not INamedTypeSymbol symbol)
                 return new TypeName(type.Name, type.Name);
 
-            named = named.TupleUnderlyingType ?? named;
+            var named = symbol.TupleUnderlyingType ?? symbol;
             var names = new List<string>();
             var arguments = new List<TypeName>();
             for (var current = named; current != null; current = current.ContainingType)

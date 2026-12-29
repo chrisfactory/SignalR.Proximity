@@ -22,15 +22,15 @@ namespace SignalR.Proximity
         private int _started;
         private long _done;
 
+        /// <summary>Creates the queue of a connection.</summary>
         /// <param name="contract">The contract, named in the logs.</param>
         /// <param name="logger">The logger of the application, if it has one.</param>
         public SendQueue(Type contract, ILogger? logger)
         {
             _contract = contract.FullName ?? contract.Name;
-            if (logger != null)
-                _onError = LogTo(logger);
-            else
-                _onError = error => Trace.TraceError($"A notification of {_contract} could not be sent: {error}");
+            _onError = logger != null
+                ? LogTo(logger)
+                : error => Trace.TraceError($"A notification of {_contract} could not be sent: {error}");
         }
 
         public void SetLogger(ILogger logger) => _onError = LogTo(logger);

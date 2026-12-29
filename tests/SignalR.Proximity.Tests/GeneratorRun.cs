@@ -14,6 +14,7 @@ internal sealed class GeneratorRun
     public required Assembly? Assembly { get; init; }
     public required Diagnostic[] Problems { get; init; }
 
+    /// <summary>Compiles the source and runs the generator on it.</summary>
     /// <param name="source">C# source; "[TypeScript]" stands for the attribute that asks for a file.</param>
     public static GeneratorRun Of(string source)
     {

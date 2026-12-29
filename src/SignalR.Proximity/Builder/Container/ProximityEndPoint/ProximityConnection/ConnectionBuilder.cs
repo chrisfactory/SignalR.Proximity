@@ -95,10 +95,7 @@ namespace SignalR.Proximity
 
         public virtual Uri GetHubUrl(Uri? UrlBase, string pattern)
         {
-            if (UrlBase != null)
-                return new Uri(UrlBase, pattern);
-            else
-                return new Uri($"{pattern}", UriKind.Relative);
+            return UrlBase != null ? new Uri(UrlBase, pattern) : new Uri(pattern, UriKind.Relative);
         }
     }
 

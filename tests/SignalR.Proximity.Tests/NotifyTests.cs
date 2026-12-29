@@ -398,7 +398,8 @@ public class RemoteNotifyTests() : NotifyTests(HubLocation.Remote)
         await entered.Task;
         _ = connection.Notifier.ToAll().NotifyAsync(t => t.Text("left"));
 
-        await connection.StopAsync(new CancellationTokenSource(200).Token);
+        using var limit = new CancellationTokenSource(200);
+        await connection.StopAsync(limit.Token);
 
         Assert.Null(connection.ConnectionId);
         await Assert.ThrowsAnyAsync<Exception>(() => join);

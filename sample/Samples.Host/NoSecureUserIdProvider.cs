@@ -13,15 +13,10 @@ namespace Samples.Host
             if (httpContext != null)
             {
                 var request = httpContext.Request;
-                if (request.Headers.ContainsKey("username"))
-                {
-                    var fakeUserName = request.Headers["username"].ToString();
-                    return fakeUserName;
-                }
-                if (request.Query.ContainsKey("username"))
-                {
-                    return request.Query["username"];
-                }
+                if (request.Headers.TryGetValue("username", out var fromHeader))
+                    return fromHeader.ToString();
+                if (request.Query.TryGetValue("username", out var fromQuery))
+                    return fromQuery;
             }
             return null;
         }

@@ -1,5 +1,17 @@
-
 name: "Security and Quality"
 
 queries:
   - uses: security-and-quality
+
+# Errors, warnings and everything about security stay.
+query-filters:
+  # Suggestions of style, such as "use Where" or "use a ternary".
+  - exclude:
+      problem.severity: recommendation
+      tags contain: maintainability
+  - exclude:
+      problem.severity: recommendation
+      tags contain: reliability
+  # Only found in the code that WPF generates. The compiler already reports it in ours.
+  - exclude:
+      id: cs/useless-assignment-to-local
