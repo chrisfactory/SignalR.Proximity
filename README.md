@@ -7,6 +7,7 @@
 | [SignalR.Proximity](https://www.nuget.org/packages/SignalR.Proximity/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.svg)](https://www.nuget.org/packages/SignalR.Proximity/) | the .NET applications that send or receive |
 | [SignalR.Proximity.Hosting](https://www.nuget.org/packages/SignalR.Proximity.Hosting/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.Hosting.svg)](https://www.nuget.org/packages/SignalR.Proximity.Hosting/) | the ASP.NET Core application that hosts the hub |
 | [SignalR.Proximity.TS.ContractGenerator](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.TS.ContractGenerator.svg)](https://www.nuget.org/packages/SignalR.Proximity.TS.ContractGenerator/) | the project of the contracts, for TypeScript clients |
+| [SignalR.Proximity.Core](https://www.nuget.org/packages/SignalR.Proximity.Core/) | [![NuGet version](https://img.shields.io/nuget/v/SignalR.Proximity.Core.svg)](https://www.nuget.org/packages/SignalR.Proximity.Core/) | usually nowhere: the first two bring it |
 | [@signalr-proximity/client](https://www.npmjs.com/package/@signalr-proximity/client) | [![npm version](https://img.shields.io/npm/v/@signalr-proximity/client)](https://www.npmjs.com/package/@signalr-proximity/client) | the TypeScript or JavaScript applications |
 
 Version 11 needs .NET 11, version 10 needs .NET 10.
