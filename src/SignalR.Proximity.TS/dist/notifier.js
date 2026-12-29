@@ -1,4 +1,4 @@
-import { keyFor } from "./contract";
+import { keyFor } from "./contract.js";
 export function createNotifier(link, contract) {
     const to = (scope) => Object.fromEntries(Object.entries(contract.signatures).map(([name, signature]) => [name, (...args) => link.enqueue(prepare(() => {
             const key = keyFor(name, signature, args.length);

@@ -1,13 +1,13 @@
 import { HubConnection, HubConnectionState, IRetryPolicy } from "@microsoft/signalr";
-import { ProximityClient } from "./client";
-import { ProximityContract } from "./contract";
-import { JoinedGroups } from "./groups";
-import { HubLink } from "./link";
-import { Report, Reported } from "./log";
-import { createNotifier, ProximityNotifier } from "./notifier";
-import { SendQueue } from "./queue";
-import { wait } from "./retry";
-import { ConnectionState, ConnectionStatus } from "./status";
+import { ProximityClient } from "./client.js";
+import { ProximityContract } from "./contract.js";
+import { JoinedGroups } from "./groups.js";
+import { HubLink } from "./link.js";
+import { Report, Reported } from "./log.js";
+import { createNotifier, ProximityNotifier } from "./notifier.js";
+import { SendQueue } from "./queue.js";
+import { wait } from "./retry.js";
+import { ConnectionState, ConnectionStatus } from "./status.js";
 
 /** How long stop() waits when nothing leaves any more, in milliseconds. */
 const flushPatience = 5000;
