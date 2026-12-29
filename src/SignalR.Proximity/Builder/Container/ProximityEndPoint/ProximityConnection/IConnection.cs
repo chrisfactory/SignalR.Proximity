@@ -1,4 +1,6 @@
-﻿using System.Threading;
+﻿using Microsoft.AspNetCore.SignalR.Client;
+using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace SignalR.Proximity
@@ -26,10 +28,36 @@ namespace SignalR.Proximity
         string? ConnectionId { get; }
 
         /// <summary>
+        /// Gets the state of the connection. It is connected once ready to use: after a cut, once its groups are joined again.
+        /// </summary>
+        HubConnectionState State { get; }
+
+        /// <summary>
+        /// Calls back each time the connection is ready to use: the first time, then after each cut. What was sent meanwhile is lost: this is the time to read it again.
+        /// An error of the callback goes to the logger.
+        /// </summary>
+        /// <param name="callback">The callback. It runs in the background.</param>
+        /// <returns>The subscription, to dispose to end it.</returns>
+        IDisposable OnConnected(Action callback);
+
+        /// <inheritdoc cref="OnConnected(Action)"/>
+        IDisposable OnConnected(Func<Task> callback);
+
+        /// <summary>
+        /// Calls back each time the state of the connection changes. An error of the callback goes to the logger.
+        /// </summary>
+        /// <param name="callback">The callback, given the new state. It runs in the background.</param>
+        /// <returns>The subscription, to dispose to end it.</returns>
+        IDisposable OnStateChanged(Action<HubConnectionState> callback);
+
+        /// <inheritdoc cref="OnStateChanged(Action{HubConnectionState})"/>
+        IDisposable OnStateChanged(Func<HubConnectionState, Task> callback);
+
+        /// <summary>
         /// Starts the connection.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>True if connected successfully, false otherwise.</returns>
+        /// <returns>True if connected successfully, false otherwise: the retry policy has given up, or StopAsync has ended the attempts.</returns>
         Task<bool> StartAsync(CancellationToken cancellationToken = default);
 
         /// <summary>

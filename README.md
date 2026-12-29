@@ -106,7 +106,14 @@ await cnx.Client.JoinGroupsAsync("red");    // once the connection is started
 await cnx.Client.QuitGroupsAsync("red");
 cnx.Client.Dettach(inbox);
 ```
-After a cut of the network, the connection comes back by itself and joins its groups again; the policy of the server is evaluated again, and a refusal goes to the logger. What was sent during the cut is lost. After `StopAsync`, or once the retry policy has given up, `StartAsync` starts anew: join the groups again.
+After a cut of the network, the connection comes back by itself and joins its groups again; the policy of the server is evaluated again, and a refusal goes to the logger. What was sent during the cut is lost: read it again when the connection is ready, the first time included.
+```csharp
+cnx.OnConnected(() => RefreshAsync());
+using var follow = cnx.OnStateChanged(state => ShowBanner(state));   // Disposing it ends the calls
+```
+Subscribe before `StartAsync`. `cnx.State` gives the current state. The callbacks run in the background: go through the `Dispatcher` to touch a WPF window. Their errors go to the logger. A local connection, which is never cut, calls `OnConnected` once.
+
+After `StopAsync`, or once the retry policy has given up, `StartAsync` starts anew: join the groups again.
 
 ## Server: who may speak
 ```csharp
@@ -239,6 +246,8 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - overrides of `ProximityHub<T>.Interact` return `Task`;
 - `JoinGroupsAsync` and `QuitGroupsAsync` throw when the connection is closed or the server refuses. They used to do nothing;
 - `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
+- `IConnection` has new members, to add to your own implementations and test doubles: `State`, `OnConnected` and `OnStateChanged`;
+- `StopAsync` ends a `StartAsync` that is still trying, which returns false;
 - `NotifyAsync` waits for the end of an `async` action, then sends its calls together. An `async void` method is refused.
 
 ## Help

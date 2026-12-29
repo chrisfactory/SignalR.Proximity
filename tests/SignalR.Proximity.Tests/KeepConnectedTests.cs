@@ -40,6 +40,11 @@ public class KeepConnectedTests
         await using var next = await StartServerAsync();
         await Eventually.TrueAsync(() => _visits.OfNode == 2);
         await ReceivesAsync(next, node);
+        Assert.Equal(["Connecting", "Connected", "Reconnecting", "Connected"], node.States);
+        Assert.Equal(["Connected", "Connected"], node.Named("connected").Select(e => e.GetProperty("state").GetString()));
+        Assert.Empty(node.Named("unwanted"));
+        Assert.Equal(2, node.Errors.Count(e => e.Contains("careless subscriber")));
+        Assert.Equal(2, node.Errors.Count(e => e.Contains("careless later")));
     }
 
     [Fact]
@@ -66,6 +71,7 @@ public class KeepConnectedTests
         await using var server = await StartServerAsync();
         await Task.Delay(1000);
         Assert.Equal(0, _visits.OfNode);
+        Assert.Equal(["Connecting", "Disconnected"], node.States);
         Assert.Equal("Disconnected", await node.GetAsync("state"));
     }
 

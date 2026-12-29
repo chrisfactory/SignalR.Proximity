@@ -2,6 +2,7 @@ import { HubConnectionState } from "@microsoft/signalr";
 import { ProximityClient } from "./client";
 import { createNotifier } from "./notifier";
 import { wait } from "./retry";
+import { ConnectionStatus } from "./status";
 /** A connection bound to a contract. */
 export class ProximityConnection {
     /** Obtained from ProximityEndPoint.connect. */
@@ -10,12 +11,35 @@ export class ProximityConnection {
     hubConnection, contract, _retryPolicy) {
         this.hubConnection = hubConnection;
         this._retryPolicy = _retryPolicy;
+        this._status = new ConnectionStatus(error => console.error("A subscriber of the connection failed.", error));
         this.notifier = createNotifier(hubConnection, contract);
         this.client = new ProximityClient(hubConnection, contract);
+        hubConnection.onreconnecting(() => this._status.change("Reconnecting"));
+        hubConnection.onreconnected(() => this._status.connected());
+        hubConnection.onclose(() => this._status.change("Disconnected"));
     }
     /** The identifier given by the server, null when disconnected. */
     get connectionId() {
         return this.hubConnection.connectionId;
+    }
+    /** Connected means ready to use. */
+    get state() {
+        return this._status.state;
+    }
+    /**
+     * Calls back each time the connection is ready to use: the first time, then after each cut. What was sent meanwhile is lost:
+     * this is the time to read it again. An error of the callback is logged.
+     * @returns A function that ends the subscription.
+     */
+    onConnected(callback) {
+        return this._status.onConnected(callback);
+    }
+    /**
+     * Calls back with the new state each time it changes. An error of the callback is logged.
+     * @returns A function that ends the subscription.
+     */
+    onStateChanged(callback) {
+        return this._status.onStateChanged(callback);
     }
     /**
      * Connects, and tries again as the end point is told to. Fails once it gives up, or when stop() ends the attempts.
@@ -40,18 +64,29 @@ export class ProximityConnection {
     }
     async _startWithRetry(stopped) {
         const start = Date.now();
-        for (let previousRetryCount = 0;; previousRetryCount++) {
-            try {
-                await this.hubConnection.start();
-                return;
-            }
-            catch (error) {
-                stopped.throwIfAborted();
-                const delay = this._retryPolicy.nextRetryDelayInMilliseconds({ previousRetryCount, elapsedMilliseconds: Date.now() - start, retryReason: error });
-                if (delay === null)
-                    throw error;
-                await wait(delay, stopped);
-            }
+        this._status.change("Connecting");
+        try {
+            for (let previousRetryCount = 0; !await this._tryStart(previousRetryCount, start, stopped); previousRetryCount++)
+                ;
+        }
+        catch (error) {
+            this._status.change("Disconnected");
+            throw error;
+        }
+        this._status.connected();
+    }
+    async _tryStart(previousRetryCount, start, stopped) {
+        try {
+            await this.hubConnection.start();
+            return true;
+        }
+        catch (error) {
+            stopped.throwIfAborted();
+            const delay = this._retryPolicy.nextRetryDelayInMilliseconds({ previousRetryCount, elapsedMilliseconds: Date.now() - start, retryReason: error });
+            if (delay === null)
+                throw error;
+            await wait(delay, stopped);
+            return false;
         }
     }
 }

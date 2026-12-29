@@ -24,6 +24,7 @@ namespace SignalR.Proximity
 
             Services.AddSingleton(p => new SendQueue(typeof(TContract), p.GetService<ApplicationServices>()?.Provider.GetService<ILogger<INotifier<TContract>>>()));
             Services.AddSingleton<JoinedGroups>();
+            Services.AddSingleton<ConnectionStatus>();
             Services.AddSingleton<IClientBuilder<TContract>, ClientBuilder<TContract>>();
             Services.AddSingleton(p => p.GetRequiredService<IClientBuilder<TContract>>().Build());
             Services.AddSingleton<INotifierBuilder<TContract>, NotifierBuilder<TContract>>();
