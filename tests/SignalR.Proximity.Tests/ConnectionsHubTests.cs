@@ -28,7 +28,7 @@ public class ConnectionsHubTests
         ((IApplicationBuilder)e).UseAuthorization();
         e.MapProximity<ITestContract>();
         e.MapProximity<IOther>();
-        var (monitoring, management) = (e.MapProximityMonitoring(), e.MapProximityManagement(p => p.UseSession(c => c.GetHttpContext()!.Request.Headers["session"])));
+        var (monitoring, management) = (e.MapProximityMonitoring(), e.MapProximityManagement(c => c.GetHttpContext()!.Request.Headers["session"]));
         if (!protect) return;
         monitoring.RequireAuthorization("monitor");
         management.RequireAuthorization("disconnect");
@@ -183,10 +183,7 @@ public class ConnectionsHubTests
         await using var server = await TestServer.StartAsync(e => e.MapProximityManagement(), s => IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint()));
         var program = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityManagement>();
         await program.StartAsync();
-        await RefusedAsync("call UseSession", program.Notifier.ToAll().NotifyAndWaitAsync(c => c.DisconnectSession("pc")));
-
-        Assert.Contains("UseSession is for MapProximityManagement()", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.UseSession(_ => null))))).Message);
+        await RefusedAsync("the hub does not know the sessions", program.Notifier.ToAll().NotifyAndWaitAsync(c => c.DisconnectSession("pc")));
     }
 
     private static async Task RefusedAsync(string reason, Task request) =>
@@ -271,7 +268,7 @@ public class ConnectionsHubTests
         {
             e.MapGet("/login", (HttpContext http) => http.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "admin")], "Cookies"))));
             // Options of the application are added to the ones of this hub.
-            e.MapProximityManagement(p => p.ConfigureHttpConnection(o => o.ApplicationMaxBufferSize = 100_000)).RequireAuthorization();
+            e.MapProximityManagement(configureOptions: p => p.ConfigureHttpConnection(o => o.ApplicationMaxBufferSize = 100_000)).RequireAuthorization();
         }, s =>
         {
             s.AddAuthentication("Cookies").AddCookie("Cookies", o => o.ExpireTimeSpan = TimeSpan.FromSeconds(2));

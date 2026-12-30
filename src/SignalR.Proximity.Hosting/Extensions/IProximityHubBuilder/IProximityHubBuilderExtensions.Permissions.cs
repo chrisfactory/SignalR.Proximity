@@ -46,21 +46,5 @@ namespace SignalR.Proximity.Hosting
             ArgumentNullException.ThrowIfNull(policy);
             return builder.UseGroupPolicy(request => ValueTask.FromResult(policy(request)));
         }
-
-        /// <summary>
-        /// Tells the session of each connection, for <see cref="IProximityManagement.DisconnectSession"/>. For <c>MapProximityManagement</c>, once for all the contracts.
-        /// </summary>
-        /// <param name="builder">The builder.</param>
-        /// <param name="session">
-        /// Reads the session in the authenticated identity of the connection, such as a claim that the application writes at each sign-in. Null when it has none.
-        /// Never rely on something the client merely declares.
-        /// </param>
-        /// <returns>The builder.</returns>
-        public static IProximityHubBuilder UseSession(this IProximityHubBuilder builder, Func<HubCallerContext, string?> session)
-        {
-            ArgumentNullException.ThrowIfNull(session);
-            builder.Services.Configure<ProximityHubOptions>(o => o.Session = session);
-            return builder;
-        }
     }
 }

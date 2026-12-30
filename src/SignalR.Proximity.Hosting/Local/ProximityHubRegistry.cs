@@ -10,7 +10,7 @@ using System.Threading;
 namespace SignalR.Proximity.Hosting
 {
     /// <summary>
-    /// The hubs mapped in this program, for the local end point.
+    /// The hubs mapped in this program.
     /// </summary>
     internal sealed class ProximityHubRegistry
     {
@@ -35,6 +35,9 @@ namespace SignalR.Proximity.Hosting
                 ? options.FirstOrDefault()
                 : ProximityHubOptions.Closed;
         }
+
+        /// <summary>Gives the session of a connection. Null when the application does not tell it.</summary>
+        public Func<HubCallerContext, string?>? ReadSession => FindOptions(typeof(ManagementHub))?.Session;
 
         public bool IsMapped(Type hub)
         {

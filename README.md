@@ -214,7 +214,7 @@ await management.Notifier.ToClients(connection.ConnectionId).NotifyAndWaitAsync(
 await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.DisconnectSession(session));
 ...
 // The hub reads the session in the authenticated identity, here a claim that the application writes at each sign-in.
-app.MapProximityManagement(p => p.UseSession(c => c.User?.FindFirst("session")?.Value)).RequireAuthorization("CanDisconnect");
+app.MapProximityManagement(c => c.User?.FindFirst("session")?.Value).RequireAuthorization("CanDisconnect");
 ```
 - **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then: sign out first, or change the rights first. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance. When a sign-out answers with a new cookie, cut after the response (`Response.OnCompleted`), or the page comes back before it has received it.
 - **What is sent to a user who is disconnected is lost**, and it is not an error. The work being done for them goes on.
