@@ -44,15 +44,22 @@ namespace SignalR.Proximity.Hosting
             return base.OnConnectedAsync();
         }
 
-        public override Task Interact(ProximityHubRequest request, object[] metaArgs)
+        public sealed override Task Interact(ProximityHubRequest request, object[] metaArgs)
         {
             // Joining and quitting groups is not about the contract: a client may ask it on any hub.
             if (request?.Scope?.Request?.StartsWith("Client.", StringComparison.Ordinal) == true)
                 return base.Interact(request, metaArgs);
-            var asked = request?.Argument;
+            if (Context.Features.Get<LocalParticipant>() == null && Options.NotifyPolicy?.Invoke(Context) == false)
+                throw Refuse("ReceiveOnly does not let this client ask anything");
+            return AskAsync(request ?? new ProximityHubRequest(), metaArgs);
+        }
+
+        protected virtual Task AskAsync(ProximityHubRequest request, object[] metaArgs)
+        {
+            var asked = request.Argument;
             if (asked != _key && asked != _keyWithContracts)
                 throw Refuse($"on this contract, only {_request} can be asked");
-            return AnswerAsync(ReadTarget(request!.Scope), asked == _keyWithContracts ? ReadContracts(metaArgs) : null);
+            return AnswerAsync(ReadTarget(request.Scope), asked == _keyWithContracts ? ReadContracts(metaArgs) : null);
         }
 
         protected static ConnectionTarget ReadTarget(ScopeDefinitionBase? scope) => scope?.Request switch

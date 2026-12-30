@@ -65,14 +65,17 @@ namespace SignalR.Proximity
             {
                 case "Client.Join.Groups":
                     // All or nothing: a refusal must not leave the client in part of the groups.
+                    var lastCut = connections?.LastCut ?? 0;
                     if (!isLocal && options.GroupPolicy != null)
                         foreach (var group in Arguments(scope))
                             if (!await options.GroupPolicy(new ProximityGroupRequest(group, hub.Context)))
                                 throw Refuse($"the group '{group}' is not allowed");
                     foreach (var group in Arguments(scope))
                     {
+                        // Before joining: whoever cuts the group from now on finds this client.
+                        if (connections != null)
+                            await connections.JoiningAsync(hub.Context.ConnectionId, group, lastCut);
                         await hub.Groups.AddToGroupAsync(hub.Context.ConnectionId, group);
-                        connections?.Joined(hub.Context.ConnectionId, group);
                     }
                     break;
                 case "Client.Quit.Groups":

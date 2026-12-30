@@ -20,7 +20,11 @@ namespace SignalR.Proximity.Hosting
             where TProximityHub : ProximityHub<TContract>
         {
             lock (_hubs)
+            {
+                if (options.Session != null && _hubs.Exists(h => h.Options.Session != null))
+                    throw new InvalidOperationException("Several MapProximityManagement() tell how to read the session: only one may, for all the contracts.");
                 _hubs.Add(new MappedHub(typeof(TProximityHub), typeof(TContract), pattern, options, CreateHandler<TProximityHub>));
+            }
         }
 
         /// <summary>
@@ -37,12 +41,13 @@ namespace SignalR.Proximity.Hosting
         }
 
         /// <summary>Gives the session of a connection. Null when the application does not tell it.</summary>
-        public Func<HubCallerContext, string?>? ReadSession => FindOptions(typeof(ManagementHub))?.Session;
-
-        public bool IsMapped(Type hub)
+        public Func<HubCallerContext, string?>? ReadSession
         {
-            lock (_hubs)
-                return _hubs.Exists(h => h.Hub == hub);
+            get
+            {
+                lock (_hubs)
+                    return _hubs.Find(h => h.Options.Session != null)?.Options.Session;
+            }
         }
 
         /// <summary>The contracts whose connections can be cut.</summary>

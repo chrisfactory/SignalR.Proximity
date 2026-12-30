@@ -13,10 +13,10 @@ namespace SignalR.Proximity.Hosting
 
         protected override Task AnswerAsync(ConnectionTarget target, string[]? contracts) => Connections.CutAsync(target, contracts);
 
-        public override Task Interact(ProximityHubRequest request, object[] metaArgs)
+        protected override Task AskAsync(ProximityHubRequest request, object[] metaArgs)
         {
-            if (request?.Argument != SessionKey)
-                return base.Interact(request!, metaArgs);
+            if (request.Argument != SessionKey)
+                return base.AskAsync(request, metaArgs);
             if (Hubs.ReadSession == null)
                 throw Refuse("the hub does not know the sessions, give MapProximityManagement the way to read them");
             // Text, whatever the protocol of the connection is.

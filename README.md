@@ -222,7 +222,10 @@ app.MapProximityManagement(c => c.User?.FindFirst("session")?.Value).RequireAuth
 For both:
 - **Without an authorization, only the program of the hub is accepted.** With one, whoever is accepted sees, or disconnects, anybody.
 - **The connections to these two hubs are neither shown nor cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are neither shown nor cut either.
-- **The list and the cuts only concern the server that is asked.** With several servers, ask each one.
+- **The list, the changes and the cuts only concern the server that is asked.** With several servers, ask each one.
+- `ReceiveOnly(except: ...)` applies to them as to the others: it restricts what an accepted client may ask.
+- A screen too slow to follow is closed after 10,000 waiting messages. It comes back by itself: ask the list again in `OnConnected`, as above.
+- Clients come back after a cut when they are connected to ASP.NET Core itself. Nothing was tried with Azure SignalR Service, where a cut may end the connection for good.
 - A group is the one joined with `JoinGroupsAsync`.
 
 ## Where the hub is

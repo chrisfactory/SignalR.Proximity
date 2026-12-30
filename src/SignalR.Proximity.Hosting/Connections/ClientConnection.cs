@@ -1,9 +1,9 @@
-using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Http.Connections.Features;
 using Microsoft.AspNetCore.SignalR;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 
 namespace SignalR.Proximity.Hosting
@@ -12,20 +12,39 @@ namespace SignalR.Proximity.Hosting
     internal sealed class ClientConnection
     {
         private readonly HubCallerContext _context;
+        private readonly string? _transport;
+        private readonly Func<HubCallerContext, string?>? _readSession;
+        private ClaimsPrincipal? _identity;
+        private string? _session;
 
-        public ClientConnection(HubCallerContext context, string contract, string? session)
+        public ClientConnection(HubCallerContext opening, string contract, Func<HubCallerContext, string?>? readSession)
         {
-            Session = session;
+            var context = new CurrentCallerContext(opening);
             _context = context;
             Contract = contract;
-            context.ConnectionAborted.Register(() => Ended.TrySetResult());
+            _readSession = readSession;
+            _transport = context.Features.Get<IHttpTransportFeature>()?.TransportType.ToString();
+            _identity = context.User;
+            _session = readSession?.Invoke(context);
         }
 
         public string Id => _context.ConnectionId;
 
         public string? User => _context.UserIdentifier;
 
-        public string? Session { get; }
+        public string? Session
+        {
+            get
+            {
+                // SignalR replaces the identity when the application lets a connection refresh its authentication.
+                if (_readSession != null && !ReferenceEquals(_identity, _context.User))
+                {
+                    _session = _readSession(_context);
+                    _identity = _context.User;
+                }
+                return _session;
+            }
+        }
 
         public string Contract { get; }
 
@@ -36,15 +55,20 @@ namespace SignalR.Proximity.Hosting
         /// <summary>Nothing more is sent.</summary>
         public TaskCompletionSource Ended { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public ProximityConnectionInfo Describe() => new ProximityConnectionInfo
+        /// <summary>As it is now. Written later: a client may have joined many groups.</summary>
+        public Lazy<ProximityConnectionInfo> Describe()
         {
-            ConnectionId = _context.ConnectionId,
-            User = User,
-            Contract = Contract,
-            ConnectedAt = OpenedAt,
-            Groups = Groups.OrderBy(g => g, StringComparer.Ordinal).ToArray(),
-            Transport = _context.Features.Get<IHttpTransportFeature>()?.TransportType.ToString(),
-        };
+            var (user, groups) = (User, Groups.ToArray());
+            return new Lazy<ProximityConnectionInfo>(() => new ProximityConnectionInfo
+            {
+                ConnectionId = _context.ConnectionId,
+                User = user,
+                Contract = Contract,
+                ConnectedAt = OpenedAt,
+                Groups = groups.OrderBy(g => g, StringComparer.Ordinal).ToArray(),
+                Transport = _transport,
+            });
+        }
 
         /// <summary>Whether it was asked to close.</summary>
         public bool IsCut { get; private set; }
@@ -52,11 +76,7 @@ namespace SignalR.Proximity.Hosting
         public void Close()
         {
             IsCut = true;
-            // HubCallerContext.Abort tells the client not to come back.
-            if (_context.Features.Get<IConnectionLifetimeNotificationFeature>() is { } lifetime)
-                lifetime.RequestClose();
-            else
-                _context.Abort();
+            _context.Close();
         }
     }
 }

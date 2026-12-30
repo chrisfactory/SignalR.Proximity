@@ -20,21 +20,23 @@ namespace SignalR.Proximity.Hosting
             _cuts = cuts;
         }
 
-        public void Opened(HubCallerContext context, string contract, Func<HubCallerContext, string?>? readSession)
+        /// <summary>Ends once the connection is known or, when it was cut while it was being opened, once it receives nothing more.</summary>
+        public Task OpenedAsync(HubCallerContext context, string contract, Func<HubCallerContext, string?>? readSession)
         {
             if (context.Features.Get<LocalParticipant>() != null)
-                return;
-            var connection = new ClientConnection(context, contract, readSession?.Invoke(context));
+                return Task.CompletedTask;
+            ClientConnection? connection = new ClientConnection(context, contract, readSession);
             lock (_lock)
             {
                 if (!_connections.TryAdd(context.ConnectionId, connection))
-                    return;
+                    return Task.CompletedTask;
                 // Under the lock, as whatever tells the connections: those who monitor receive it in this order.
-                _feed.Connected(connection.Describe);
-                if (!_cuts.Concern(connection, context.GetHttpContext()))
-                    return;
+                _feed.Connected(connection);
+                if (!_cuts.ConcernOpening(connection, context.GetHttpContext()))
+                    connection = null;
             }
-            connection.Close();
+            context.OnEnded(() => Closed(context));
+            return CloseAsync(connection);
         }
 
         public void Closed(HubCallerContext context)
@@ -42,15 +44,32 @@ namespace SignalR.Proximity.Hosting
             ClientConnection? connection;
             lock (_lock)
                 if (_connections.Remove(context.ConnectionId, out connection))
-                    _feed.Disconnected(connection.Describe, connection.IsCut);
+                    _feed.Disconnected(connection);
             connection?.Ended.TrySetResult();
         }
 
-        public void Joined(string connectionId, string group)
+        /// <summary>What to give to <see cref="JoiningAsync"/>, before deciding whether the client may join.</summary>
+        public long LastCut => _cuts.Last;
+
+        /// <summary>A client is about to join a group. When the group was cut since <paramref name="lastCut"/>, ends once the client receives nothing more.</summary>
+        public Task JoiningAsync(string connectionId, string group, long lastCut)
         {
+            ClientConnection? connection;
             lock (_lock)
-                if (_connections.TryGetValue(connectionId, out var connection))
+                if (_connections.TryGetValue(connectionId, out connection))
+                {
                     connection.Groups.Add(group);
+                    if (!_cuts.ConcernJoining(connection, group, lastCut))
+                        connection = null;
+                }
+            return CloseAsync(connection);
+        }
+
+        private static Task CloseAsync(params ClientConnection?[] connections)
+        {
+            foreach (var connection in connections)
+                connection?.Close();
+            return Task.WhenAll(connections.Select(c => c?.Ended.Task ?? Task.CompletedTask));
         }
 
         public void Quitted(string connectionId, string group)
@@ -63,7 +82,7 @@ namespace SignalR.Proximity.Hosting
         /// <summary>Cuts the connections of a target. Once it ends, they receive nothing more.</summary>
         /// <param name="target">Whose connections.</param>
         /// <param name="contracts">On which contracts, null for all.</param>
-        public async Task CutAsync(ConnectionTarget target, IReadOnlyCollection<string>? contracts)
+        public Task CutAsync(ConnectionTarget target, IReadOnlyCollection<string>? contracts)
         {
             ClientConnection[] connections;
             lock (_lock)
@@ -71,9 +90,7 @@ namespace SignalR.Proximity.Hosting
                 _cuts.Add(target, contracts);
                 connections = Find(target, contracts);
             }
-            foreach (var connection in connections)
-                connection.Close();
-            await Task.WhenAll(connections.Select(c => c.Ended.Task));
+            return CloseAsync(connections);
         }
 
         /// <summary>Sends the connections of a target, the oldest first, to the one who asks.</summary>
