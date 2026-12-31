@@ -21,6 +21,46 @@ namespace SignalR.Proximity.TS.ContractGenerator
              "function if implements import in instanceof interface let new null package private protected public return static super " +
              "switch this throw true try typeof var void while with yield").Split(' '));
 
+        private static readonly Dictionary<SpecialType, string> SimpleTypes = new Dictionary<SpecialType, string>
+        {
+            [SpecialType.System_String] = "string",
+            [SpecialType.System_Char] = "string",
+            [SpecialType.System_DateTime] = "string",
+            [SpecialType.System_Boolean] = "boolean",
+            [SpecialType.System_Object] = "unknown",
+            [SpecialType.System_Byte] = "number",
+            [SpecialType.System_SByte] = "number",
+            [SpecialType.System_Int16] = "number",
+            [SpecialType.System_UInt16] = "number",
+            [SpecialType.System_Int32] = "number",
+            [SpecialType.System_UInt32] = "number",
+            [SpecialType.System_Int64] = "number",
+            [SpecialType.System_UInt64] = "number",
+            [SpecialType.System_Single] = "number",
+            [SpecialType.System_Double] = "number",
+            [SpecialType.System_Decimal] = "number",
+        };
+
+        private static readonly Dictionary<string, string> KnownTypes = new Dictionary<string, string>
+        {
+            ["System.Guid"] = "string",
+            ["System.DateTimeOffset"] = "string",
+            ["System.DateOnly"] = "string",
+            ["System.TimeOnly"] = "string",
+            ["System.TimeSpan"] = "string",
+            ["System.Uri"] = "string",
+            ["System.Version"] = "string",
+            ["System.Half"] = "number",
+            ["System.Int128"] = "number",
+            ["System.UInt128"] = "number",
+            ["System.Text.Json.JsonElement"] = "unknown",
+            ["System.Text.Json.JsonDocument"] = "unknown",
+            ["System.Text.Json.Nodes.JsonNode"] = "unknown",
+            ["System.Text.Json.Nodes.JsonObject"] = "unknown",
+            ["System.Text.Json.Nodes.JsonArray"] = "unknown",
+            ["System.Text.Json.Nodes.JsonValue"] = "unknown",
+        };
+
         private readonly INamedTypeSymbol _contract;
         private readonly JsonSettings _json;
         private readonly ContractProblems _problems;
@@ -102,86 +142,55 @@ namespace SignalR.Proximity.TS.ContractGenerator
 
         private string NotNullTypeOf(ITypeSymbol type, ISymbol owner)
         {
-            switch (type.SpecialType)
-            {
-                case SpecialType.System_String:
-                case SpecialType.System_Char:
-                case SpecialType.System_DateTime:
-                    return "string";
-                case SpecialType.System_Boolean:
-                    return "boolean";
-                case SpecialType.System_Object:
-                    return "unknown";
-                case SpecialType.System_Byte:
-                case SpecialType.System_SByte:
-                case SpecialType.System_Int16:
-                case SpecialType.System_UInt16:
-                case SpecialType.System_Int32:
-                case SpecialType.System_UInt32:
-                case SpecialType.System_Int64:
-                case SpecialType.System_UInt64:
-                case SpecialType.System_Single:
-                case SpecialType.System_Double:
-                case SpecialType.System_Decimal:
-                    return "number";
-            }
-
+            if (SimpleTypes.TryGetValue(type.SpecialType, out var simple))
+                return simple;
             if (type.TypeKind == TypeKind.Dynamic)
                 return "unknown";
-            if (type is IArrayTypeSymbol array)
+            return type switch
             {
-                if (array.Rank > 1)
-                    return Unsupported(type, owner, "System.Text.Json does not write arrays with several dimensions");
-                // Bytes travel as base64.
-                return array.ElementType.SpecialType == SpecialType.System_Byte ? "string" : ArrayOf(TypeOf(array.ElementType, owner));
-            }
-            if (type is not INamedTypeSymbol named || type.TypeKind == TypeKind.Error)
-                return Unsupported(type, owner, "it is not a data type");
+                IArrayTypeSymbol array => ArrayTypeOf(array, owner),
+                INamedTypeSymbol named when type.TypeKind != TypeKind.Error => NamedTypeOf(named, owner),
+                _ => Unsupported(type, owner, "it is not a data type"),
+            };
+        }
 
-            switch (SymbolNames.Type(named).Full)
-            {
-                case "System.Guid":
-                case "System.DateTimeOffset":
-                case "System.DateOnly":
-                case "System.TimeOnly":
-                case "System.TimeSpan":
-                case "System.Uri":
-                case "System.Version":
-                    return "string";
-                case "System.Half":
-                case "System.Int128":
-                case "System.UInt128":
-                    return "number";
-                case "System.Text.Json.JsonElement":
-                case "System.Text.Json.JsonDocument":
-                case "System.Text.Json.Nodes.JsonNode":
-                case "System.Text.Json.Nodes.JsonObject":
-                case "System.Text.Json.Nodes.JsonArray":
-                case "System.Text.Json.Nodes.JsonValue":
-                    return "unknown";
-            }
+        private string ArrayTypeOf(IArrayTypeSymbol array, ISymbol owner)
+        {
+            if (array.Rank > 1)
+                return Unsupported(array, owner, "System.Text.Json does not write arrays with several dimensions");
+            // Bytes travel as base64.
+            return array.ElementType.SpecialType == SpecialType.System_Byte ? "string" : ArrayOf(TypeOf(array.ElementType, owner));
+        }
 
+        private string NamedTypeOf(INamedTypeSymbol type, ISymbol owner)
+        {
+            var fullName = SymbolNames.Type(type).Full;
+            if (KnownTypes.TryGetValue(fullName, out var known))
+                return known;
             // A converter decides the form, which the generator cannot know.
-            if (JsonAttribute(named, "JsonConverterAttribute") is { } converter && !WritesEnumNames(converter, named) && (_json.EnumNames || named.TypeKind != TypeKind.Enum))
+            if (JsonAttribute(type, "JsonConverterAttribute") is { } converter && !WritesEnumNames(converter, type) && (_json.EnumNames || type.TypeKind != TypeKind.Enum))
                 return "unknown";
-            if (named.TypeKind == TypeKind.Enum)
-                return Declared(named, owner, WriteEnum);
-            if (named.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.UnionAttribute"))
+            if (type.TypeKind == TypeKind.Enum)
+                return Declared(type, owner, WriteEnum);
+            if (type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.UnionAttribute"))
                 return Unsupported(type, owner, "a union is not known by the generator");
+            if (CollectionTypeOf(type, owner) is { } collection)
+                return collection;
+            if (fullName.StartsWith("System.", StringComparison.Ordinal))
+                return Unsupported(type, owner, "this .NET type is not known by the generator");
+            return type.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface
+                ? Declared(type, owner, WriteObject)
+                : Unsupported(type, owner, "it is not a data type");
+        }
 
-            var interfaces = named.AllInterfaces.Insert(0, named);
+        private string? CollectionTypeOf(INamedTypeSymbol type, ISymbol owner)
+        {
+            var interfaces = type.AllInterfaces.Insert(0, type);
             var dictionary = interfaces.FirstOrDefault(i => IsGeneric(i, "IDictionary") || IsGeneric(i, "IReadOnlyDictionary"));
             if (dictionary != null)
                 return $"Record<string, {TypeOf(dictionary.TypeArguments[1], owner)}>";
             var enumerable = interfaces.FirstOrDefault(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T);
-            if (enumerable != null)
-                return ArrayOf(TypeOf(enumerable.TypeArguments[0], owner));
-
-            if (SymbolNames.Type(named).Full.StartsWith("System.", StringComparison.Ordinal))
-                return Unsupported(type, owner, "this .NET type is not known by the generator");
-            if (named.TypeKind != TypeKind.Class && named.TypeKind != TypeKind.Struct && named.TypeKind != TypeKind.Interface)
-                return Unsupported(type, owner, "it is not a data type");
-            return Declared(named, owner, WriteObject);
+            return enumerable == null ? null : ArrayOf(TypeOf(enumerable.TypeArguments[0], owner));
         }
 
         private static bool IsGeneric(INamedTypeSymbol type, string name) =>
