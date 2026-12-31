@@ -30,6 +30,8 @@ namespace SignalR.Proximity.Hosting
             source.TryAddEnumerable(ServiceDescriptor.Singleton<MatcherPolicy, EndpointGuard>());
             source.TryAddSingleton<LocalConnections>();
             source.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LocalConnections>(p => p.GetRequiredService<LocalConnections>()));
+            source.TryAddSingleton<ServerCuts>();
+            source.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ServerCuts>(p => p.GetRequiredService<ServerCuts>()));
             return source;
         }
     }

@@ -244,7 +244,8 @@ For both:
 - **When people sign in with a cookie, add `AllowOrigins`**, as for any other contract: `MapProximityManagement(p => p.AllowOrigins("https://admin.example"))`. Otherwise a page from another origin acts with the rights of its visitor.
 - **Without an authorization, only the program of the hub is accepted.** With one, whoever is accepted sees, or disconnects, anybody.
 - **The connections to these two hubs are neither shown nor cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are neither shown nor cut either.
-- **The list, the changes and the cuts only concern the server that is asked.** With several servers, ask each one.
+- **With several servers that share their messages**, through Redis for instance, a disconnection asked on one reaches them all. `NotifyAndWaitAsync` ends once the server that is asked is done and has told the others, and throws when it could not tell them. Applications that share a Redis need their own `ChannelPrefix`, as for any message of SignalR.
+- **The list and the changes only concern the server that is asked.** Ask each one. So do the disconnections without such a link between the servers, and with Azure SignalR Service.
 - `ReceiveOnly(except: ...)` applies to them as to the others: it restricts what an accepted client may ask.
 - A screen too slow to follow is closed after 10,000 waiting messages. It comes back by itself: ask the list again in `OnConnected`, as above.
 - Clients come back after a cut when they are connected to ASP.NET Core itself. Nothing was tried with Azure SignalR Service, where a cut may end the connection for good.
