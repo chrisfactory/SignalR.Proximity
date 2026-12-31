@@ -18,8 +18,8 @@ public class OverloadTests
         public TimeSpan? NextRetryDelay(RetryContext retryContext) => TimeSpan.FromMilliseconds(50);
     }
 
-    private static IConfiguration Settings(params (string Name, string Value)[] values) =>
-        new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(v => v.Name, v => (string?)v.Value)).Build();
+    private static IConfiguration Settings(params (string Name, string? Value)[] values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(v => v.Name, v => v.Value)).Build();
 
     private static ServiceProvider ClientOf(Action<IProximityBuilder> configure)
     {

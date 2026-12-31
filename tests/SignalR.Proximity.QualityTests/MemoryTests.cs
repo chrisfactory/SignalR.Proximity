@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Proximity.Tests.Contracts;
@@ -13,8 +15,16 @@ namespace SignalR.Proximity.Tests;
 /// <summary>What is over leaves nothing in memory. The server and the .NET clients share the process: both sides are measured.</summary>
 public class MemoryTests(ITestOutputHelper output)
 {
+    /// <summary>What to compare with. It must not be a hub of the library, whose own leaks would then be on both sides.</summary>
+    private sealed class PlainHub : Hub
+    {
+        // As a network failure: the client comes back.
+        public void Cut() => Context.GetHttpContext()!.Abort();
+    }
+
     private static Task<TestServer> StartAsync() => TestServer.StartAsync(e =>
     {
+        e.MapHub<PlainHub>("/plain");
         e.MapProximity<ITestContract>();
         e.MapProximityMonitoring();
         e.MapProximityManagement();
@@ -31,7 +41,7 @@ public class MemoryTests(ITestOutputHelper output)
 
     private static async Task AloneAsync(TestServer server)
     {
-        await using var alone = new HubConnectionBuilder().WithUrl($"{server.Url}/{typeof(ITestContract).FullName!.ToLowerInvariant()}").Build();
+        await using var alone = new HubConnectionBuilder().WithUrl($"{server.Url}/plain").Build();
         await alone.StartAsync();
         await alone.StopAsync();
     }
@@ -193,7 +203,13 @@ public class MemoryTests(ITestOutputHelper output)
         await using var server = await TestServer.StartAsync(_ => { });
         var endPoint = EndPointOf(server, HubLocation.Remote);
 
-        await Memory.AssertStableAsync(output, async () => Assert.False(await endPoint.Connect<ITestContract>().StartAsync()), 10, 2000);
+        await Memory.AssertNoMoreThanSignalRAsync(output, async () => Assert.False(await endPoint.Connect<ITestContract>().StartAsync()), async () =>
+        {
+            await using var alone = new HubConnectionBuilder().WithUrl($"{server.Url}/plain").Build();
+            // As many attempts as ours.
+            for (var i = 0; i < 3; i++)
+                await Assert.ThrowsAnyAsync<HttpRequestException>(() => alone.StartAsync());
+        }, 10, 2000);
     }
 
     /// <summary>A connection of SignalR alone also keeps something of each cut: ours must not keep more.</summary>
@@ -203,27 +219,67 @@ public class MemoryTests(ITestOutputHelper output)
         await using var server = await StartAsync();
         var management = EndPointOf(server, HubLocation.Local).Connect<IProximityManagement>();
         Assert.True(await management.StartAsync());
-        async Task<double> MeasureAsync(Func<string?> id)
+        async Task<double> MeasureAsync(Func<string?> id, Func<string, Task> cut)
         {
             return await Memory.GrowthAsync(async () =>
             {
                 var before = id();
-                await management.Notifier.ToClients(before!).NotifyAndWaitAsync(m => m.Disconnect());
+                await cut(before!);
                 await Eventually.TrueAsync(() => id() is { } now && now != before);
             }, 30);
         }
 
-        await using var alone = new HubConnectionBuilder().WithUrl($"{server.Url}/{typeof(ITestContract).FullName!.ToLowerInvariant()}").WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromMilliseconds(100)]).Build();
+        await using var alone = new HubConnectionBuilder().WithUrl($"{server.Url}/plain").WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromMilliseconds(100)]).Build();
         await alone.StartAsync();
-        var reference = await MeasureAsync(() => alone.State == HubConnectionState.Connected ? alone.ConnectionId : null);
+        var reference = await MeasureAsync(() => alone.State == HubConnectionState.Connected ? alone.ConnectionId : null, _ => alone.SendAsync("Cut"));
         await alone.StopAsync();
         var ours = EndPointOf(server, HubLocation.Remote).Connect<ITestContract>();
         Assert.True(await ours.StartAsync());
-        var growth = await MeasureAsync(() => ours.State == HubConnectionState.Connected ? ours.ConnectionId : null);
+        var growth = await MeasureAsync(() => ours.State == HubConnectionState.Connected ? ours.ConnectionId : null,
+            id => management.Notifier.ToClients(id).NotifyAndWaitAsync(m => m.Disconnect()));
 
         output.WriteLine($"{growth:F0} bytes per cut, {reference:F0} for SignalR alone");
         Assert.True(growth <= Math.Max(reference, 0) + 1500, $"Each cut leaves {growth:F0} bytes, {reference:F0} for SignalR alone.");
         await ours.StopAsync();
+    }
+
+    /// <summary>Too small for a measure of the memory: what the library keeps is counted instead.</summary>
+    [Fact]
+    public async Task Nothing_small_is_kept_either()
+    {
+        await using var server = await StartAsync();
+        object Service(string name) => server.Services.GetRequiredService(typeof(IProximityHubBuilder).Assembly.GetTypes().Single(t => t.Name == name));
+        static int Count(object owner, string field) =>
+            ((System.Collections.ICollection)owner.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!).Count;
+        var local = Service("LocalConnections");
+        var before = Count(local, "_open");
+        var connections = Enumerable.Range(0, 20).Select(_ => EndPointOf(server, HubLocation.Local).Connect<ITestContract>()).ToArray();
+        foreach (var connection in connections) Assert.True(await connection.StartAsync());
+        Assert.Equal(before + 20, Count(local, "_open"));
+
+        foreach (var connection in connections) await connection.StopAsync();
+        await Eventually.TrueAsync(() => Count(local, "_open") == before, "The server keeps local connections that are over.");
+    }
+
+    /// <summary>A handler added by each start would also run once per start.</summary>
+    [Fact]
+    public async Task What_a_start_adds_ends_with_it()
+    {
+        await using var server = await StartAsync();
+        var connection = EndPointOf(server, HubLocation.Remote).Connect<ITestContract>();
+        var inner = typeof(HubConnection);
+        var hub = connection.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Select(f => f.GetValue(connection)).OfType<HubConnection>().Single();
+        int Handlers() => new[] { "Closed", "Reconnecting", "Reconnected" }
+            .Sum(e => (inner.GetField(e, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(hub) as Delegate)?.GetInvocationList().Length ?? 0);
+        var before = Handlers();
+        Assert.NotEqual(0, before);
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.True(await connection.StartAsync());
+            await connection.StopAsync();
+        }
+        Assert.Equal(before, Handlers());
     }
 
     /// <summary>The same for a page, in Node.</summary>

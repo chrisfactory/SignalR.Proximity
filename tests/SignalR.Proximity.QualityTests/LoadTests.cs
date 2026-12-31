@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -122,14 +123,17 @@ public class LoadTests(ITestOutputHelper output)
             s.AddSingleton(typeof(HubLifetimeManager<>), typeof(Stuck<>));
             IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());
         });
+        var feed = server.Services.GetRequiredService(typeof(IProximityHubBuilder).Assembly.GetTypes().Single(t => t.Name == "MonitoringFeed"));
+        var limit = feed.GetType().GetField("_limit", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.Equal(10_000, limit.GetValue(feed));
+        limit.SetValue(feed, 200);
+        var endPoint = RemoteOf(server);
         var screen = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityMonitoring>();
         Assert.True(await screen.StartAsync());
-        var endPoint = RemoteOf(server);
-
-        // Two changes each, for a limit of 10,000.
-        await Parallel.ForEachAsync(Enumerable.Range(0, 5010), new ParallelOptions { MaxDegreeOfParallelism = 32 }, async (i, _) =>
+        // Two changes each. The real limit would take 5,000 visitors, and the network ports of the machine.
+        await Parallel.ForEachAsync(Enumerable.Range(0, 110), new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (i, _) =>
         {
-            if (i == 4900) Assert.Equal(HubConnectionState.Connected, screen.State);
+            if (i == 60) Assert.Equal(HubConnectionState.Connected, screen.State);
             var visitor = endPoint.Connect<ITestContract>();
             Assert.True(await visitor.StartAsync());
             await visitor.StopAsync();
@@ -146,7 +150,8 @@ public class LoadTests(ITestOutputHelper output)
 
     /// <summary>A ratio with SignalR alone, both measured in turn on the same machine: a number of milliseconds would depend on the machine.</summary>
     [Theory]
-    [InlineData("in a row", 8000, 4)]
+    // Twice as much from one run to the next on a small machine. Waiting for each answer would make it 30.
+    [InlineData("in a row", 8000, 12)]
     [InlineData("one by one", 300, 2.5)]
     [InlineData("start", 40, 2)]
     public async Task Costs_little_more_than_SignalR_alone(string what, int count, double allowed)

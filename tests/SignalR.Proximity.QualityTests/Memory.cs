@@ -6,7 +6,7 @@ namespace SignalR.Proximity.Tests;
 internal static class Memory
 {
     /// <summary>1 for a pull request, more for the long run of the week.</summary>
-    public static int Scale { get; } = int.TryParse(Environment.GetEnvironmentVariable("PROXIMITY_QUALITY_SCALE"), out var scale) ? scale : 1;
+    public static int Scale { get; } = int.TryParse(Environment.GetEnvironmentVariable("PROXIMITY_QUALITY_SCALE"), out var scale) ? Math.Max(1, scale) : 1;
 
     private const int Windows = 4;
 
@@ -69,7 +69,7 @@ internal static class Memory
     {
         for (var i = 0; i < 2; i++)
         {
-            GC.Collect();
+            GC.GetTotalMemory(forceFullCollection: true);
             GC.WaitForPendingFinalizers();
         }
         return GC.GetTotalMemory(forceFullCollection: true);

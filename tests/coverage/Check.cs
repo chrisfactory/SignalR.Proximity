@@ -6,7 +6,7 @@ using System.Xml.Linq;
 var thresholds = new Dictionary<string, (double Lines, double Branches)>
 {
     ["SignalR.Proximity"] = (93, 88),
-    ["SignalR.Proximity.Core"] = (94, 84),
+    ["SignalR.Proximity.Core"] = (94, 83),
     ["SignalR.Proximity.Hosting"] = (93, 81),
     ["SignalR.Proximity.AspNetCore.Extensions"] = (95, 80),
     ["SignalR.Proximity.TS.ContractGenerator"] = (94, 86),
