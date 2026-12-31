@@ -54,9 +54,9 @@ public class MemoryTests(ITestOutputHelper output)
     {
         var leak = new List<byte[]>();
 
-        var growth = await Memory.GrowthAsync(() => { leak.Add(new byte[size]); return Task.CompletedTask; }, 200);
+        var growth = await Memory.GrowthAsync(() => { leak.Add(new byte[size]); return Task.CompletedTask; }, 5_000_000 / size);
 
-        Assert.InRange(growth, size, size * 1.5 + 200);
+        Assert.InRange(growth, size * 0.8, size * 1.5);
         GC.KeepAlive(leak);
     }
 
