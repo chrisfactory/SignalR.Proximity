@@ -133,7 +133,7 @@ namespace SignalR.Proximity
         }
 
         /// <summary>The queue sends for its callers: what they send belongs to their trace.</summary>
-        private static Func<Task> InCurrentContext(Func<Task> send)
+        internal static Func<Task> InCurrentContext(Func<Task> send)
         {
             var context = ExecutionContext.Capture();
             if (context == null)

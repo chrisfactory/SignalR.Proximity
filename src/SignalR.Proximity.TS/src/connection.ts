@@ -2,6 +2,7 @@ import { HubConnection, HubConnectionState, TimeoutError } from "@microsoft/sign
 import { ProximityClient } from "./client.js";
 import { ProximityContract } from "./contract.js";
 import { JoinedGroups } from "./groups.js";
+import { LatestCalls } from "./latest.js";
 import { HubLink } from "./link.js";
 import { Report, Reported } from "./log.js";
 import { createNotifier, ProximityNotifier } from "./notifier.js";
@@ -22,6 +23,7 @@ export class ProximityConnection<TContract extends object> {
     private readonly _status = new ConnectionStatus(error => this._link.report(`A subscriber of the connection of ${this._link.contract} failed.`, error));
     private readonly _groups: JoinedGroups;
     private readonly _link: HubLink;
+    private readonly _latest: LatestCalls;
     private _stopping?: Promise<void>;
     /** The attempts made here, at a start or when a return after a cut is not over: they end once the server can reach the connection. */
     private _attempts?: { result: Promise<void>; cancellation: AbortController; running: boolean };
@@ -36,7 +38,8 @@ export class ProximityConnection<TContract extends object> {
     ) {
         this._link = new HubLink(hubConnection, contract.path, new SendQueue(), report);
         this._groups = new JoinedGroups(this._link);
-        this.notifier = createNotifier(this._link, contract);
+        this._latest = new LatestCalls(this._link, this._status);
+        this.notifier = createNotifier(this._link, this._latest, contract);
         this.client = new ProximityClient(hubConnection, contract, this._groups, report);
         _retries.onProblem = (message, error) => report(`${message}: ${contract.path}.`, error);
         _retries.onRefused = (refusal, isStart, isLast) => this._status.refused(refusal, isLast, () => {
@@ -120,6 +123,7 @@ export class ProximityConnection<TContract extends object> {
     }
 
     private async _stop(): Promise<void> {
+        this._latest.sendAll();
         await this._link.queue.flush(flushPatience);
         await this.hubConnection.stop();
     }

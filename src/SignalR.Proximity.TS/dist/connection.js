@@ -1,6 +1,7 @@
 import { HubConnectionState, TimeoutError } from "@microsoft/signalr";
 import { ProximityClient } from "./client.js";
 import { JoinedGroups } from "./groups.js";
+import { LatestCalls } from "./latest.js";
 import { HubLink } from "./link.js";
 import { Reported } from "./log.js";
 import { createNotifier } from "./notifier.js";
@@ -20,7 +21,8 @@ export class ProximityConnection {
         this._status = new ConnectionStatus(error => this._link.report(`A subscriber of the connection of ${this._link.contract} failed.`, error));
         this._link = new HubLink(hubConnection, contract.path, new SendQueue(), report);
         this._groups = new JoinedGroups(this._link);
-        this.notifier = createNotifier(this._link, contract);
+        this._latest = new LatestCalls(this._link, this._status);
+        this.notifier = createNotifier(this._link, this._latest, contract);
         this.client = new ProximityClient(hubConnection, contract, this._groups, report);
         _retries.onProblem = (message, error) => report(`${message}: ${contract.path}.`, error);
         _retries.onRefused = (refusal, isStart, isLast) => this._status.refused(refusal, isLast, () => {
@@ -105,6 +107,7 @@ export class ProximityConnection {
         return this._stopping;
     }
     async _stop() {
+        this._latest.sendAll();
         await this._link.queue.flush(flushPatience);
         await this.hubConnection.stop();
     }

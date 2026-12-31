@@ -10,8 +10,11 @@ export declare class SendQueue {
     private _underWay;
     private _aloneUnderWay;
     private _done;
-    /** Adds an item, and returns its result. */
-    send(item: () => Promise<void>): Promise<void>;
+    /**
+     * Adds an item, and returns its result.
+     * @param always Even when the queue is full: for a caller that has its own limit.
+     */
+    send(item: () => Promise<void>, always?: boolean): Promise<void>;
     /**
      * Adds an item that starts once the previous ones are over, and ends before the next ones start.
      * @param always Even when the queue is full: for what the connection itself needs.

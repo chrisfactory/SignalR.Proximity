@@ -15,6 +15,7 @@ namespace SignalR.Proximity
         private readonly Lazy<IClient<TContract>> _client;
         private readonly Connector _connector;
         private readonly ConnectionStatus _status;
+        private readonly LatestCalls _latest;
         private volatile Task _stopping = Task.CompletedTask;
 
         public Connection(
@@ -22,10 +23,12 @@ namespace SignalR.Proximity
             Lazy<INotifier<TContract>> notifier,
             Lazy<IClient<TContract>> client,
             SendQueue queue,
+            LatestCalls latest,
             Connector connector,
             ConnectionStatus status)
         {
             Queue = queue;
+            _latest = latest;
             _connection = connection;
             _notifier = notifier;
             _client = client;
@@ -101,6 +104,7 @@ namespace SignalR.Proximity
         {
             try
             {
+                _latest.SendAll();
                 await (cancellationToken.CanBeCanceled ? Queue.FlushAsync(cancellationToken) : Queue.FlushAsync(FlushTimeout)).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -121,6 +125,9 @@ namespace SignalR.Proximity
             using var errors = new CancellationTokenSource(FlushTimeout);
             try
             {
+                await Queue.FlushAsync(errors.Token).ConfigureAwait(false);
+                // Those that the end of the connection interrupted.
+                _latest.SendAll();
                 await Queue.FlushAsync(errors.Token).ConfigureAwait(false);
                 await Queue.FlushErrorsAsync(errors.Token).ConfigureAwait(false);
             }

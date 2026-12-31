@@ -18,6 +18,7 @@ export declare class ProximityConnection<TContract extends object> {
     private readonly _status;
     private readonly _groups;
     private readonly _link;
+    private readonly _latest;
     private _stopping?;
     /** The attempts made here, at a start or when a return after a cut is not over: they end once the server can reach the connection. */
     private _attempts?;

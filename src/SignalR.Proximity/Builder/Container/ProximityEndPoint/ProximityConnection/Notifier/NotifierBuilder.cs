@@ -6,11 +6,12 @@ namespace SignalR.Proximity
 {
     internal class NotifierBuilder<TContract> : INotifierBuilder<TContract>
     {
-        public NotifierBuilder(HubConnection cnx, SendQueue queue, ArgumentFormat format)
+        public NotifierBuilder(HubConnection cnx, SendQueue queue, LatestCalls latest, ArgumentFormat format)
         {
             Services = new ServiceCollection();
             Services.AddSingleton(cnx);
             Services.AddSingleton(queue);
+            Services.AddSingleton(latest);
             Services.AddSingleton(format);
         }
         public IServiceCollection Services { get; }

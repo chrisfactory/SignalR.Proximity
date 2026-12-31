@@ -59,6 +59,24 @@ const commands: Record<string, (...args: any[]) => unknown> = {
     send: (method: keyof ITestContract, ...args: unknown[]) => (notifier[method] as (...a: unknown[]) => unknown)(...args),
     sendTo: (target: "toAll", targets: string[], method: keyof ITestContract, ...args: unknown[]) =>
         ((connection.notifier[target] as (...t: string[]) => typeof notifier)(...targets)[method] as (...a: unknown[]) => unknown)(...args),
+    latest: (delay: number, key: string | null, user: string, method: "Text" | "TwoTexts", ...args: string[]) =>
+        (connection.notifier.atMostEvery(delay, key ?? undefined).toUsers(user)[method] as (...a: string[]) => void)(...args),
+    // A progress, a little at a time.
+    progress: async (delay: number, count: number, label: string) => {
+        const all = connection.notifier.atMostEvery(delay).toAll();
+        for (let i = 1; i <= count; i++) {
+            all.Text(`${label}${i}`);
+            if (i % 10 === 0) await new Promise(resolve => setTimeout(resolve, 10));
+        }
+    },
+    latestThenChange: () => {
+        const changing = { ...step };
+        const all = connection.notifier.atMostEvery(3_600_000).toAll();
+        all.Move(step);
+        all.Move(changing);
+        changing.fullName = "changed";
+    },
+    latestOf: (delay: number) => { connection.notifier.atMostEvery(delay); },
     // Together, and the join in the middle.
     sendThenJoin: (group: string) => Promise.all([notifier.Text("1"), notifier.Text("2"), connection.client.joinGroups(group), notifier.Text("3")]),
     keepConnectedFor: (delay: number) => { new ProximityEndPoint("http://localhost").keepConnected(delay); },

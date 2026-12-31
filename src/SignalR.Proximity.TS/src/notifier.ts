@@ -1,25 +1,42 @@
 import { keyFor, ProximityContract, Signature } from "./contract.js";
+import type { LatestCalls } from "./latest.js";
 import type { HubLink, Scope } from "./link.js";
 
-/** Sends the methods of a contract to the participants it targets. */
-export interface ProximityNotifier<TContract> {
+/** Chooses the participants who receive. */
+export interface ProximityTargets<TSender> {
     /** Everyone, this connection included. */
-    toAll(): Sender<TContract>;
+    toAll(): TSender;
     /** Everyone, except these connections. */
-    toAllExcept(...connectionIds: string[]): Sender<TContract>;
+    toAllExcept(...connectionIds: string[]): TSender;
     /** Everyone, except this connection. */
-    toOthers(): Sender<TContract>;
+    toOthers(): TSender;
     /** These users, on all their connections. */
-    toUsers(...userIds: string[]): Sender<TContract>;
+    toUsers(...userIds: string[]): TSender;
     /** The members of these groups. */
-    toGroups(...groups: string[]): Sender<TContract>;
+    toGroups(...groups: string[]): TSender;
     /** The members of a group, except these connections. */
-    toGroupExcept(group: string, ...connectionIds: string[]): Sender<TContract>;
+    toGroupExcept(group: string, ...connectionIds: string[]): TSender;
     /** The members of a group, except this connection. */
-    toOthersInGroup(group: string): Sender<TContract>;
+    toOthersInGroup(group: string): TSender;
     /** These connections. */
-    toClients(...connectionIds: string[]): Sender<TContract>;
+    toClients(...connectionIds: string[]): TSender;
 }
+
+/** Sends the methods of a contract to the participants it targets. */
+export interface ProximityNotifier<TContract> extends ProximityTargets<Sender<TContract>> {
+    /**
+     * For a state that changes often, such as a progress: sends no more than one call per delay, the latest. The first one leaves at once, and the last one always arrives.
+     *
+     * A call only replaces the one that waits on the same connection, for the same targets, with the same method and the same key. When the connection is cut, the latest
+     * leaves once it is back, and may then arrive twice. `stop()` sends what waits. What is sent to the same targets without a delay does not overtake what waits.
+     * @param delay The shortest time between two calls, in milliseconds.
+     * @param key What the call is about, when the same method tells the state of several things: the file of a progress, for instance.
+     */
+    atMostEvery(delay: number, key?: string): ProximityTargets<LatestSender<TContract>>;
+}
+
+/** The methods of a contract. They return nothing to wait for: a call that is replaced has no result. Errors go to the logger. */
+export type LatestSender<TContract> = Readonly<TContract>;
 
 /**
  * The methods of a contract. Messages leave in the order of the calls, as they were at the time of the call.
@@ -38,14 +55,37 @@ type Sending<TMethod> =
     : TMethod extends (...a: infer A) => void ? (...a: A) => Promise<void>
     : never;
 
-export function createNotifier<TContract>(link: HubLink, contract: ProximityContract<TContract>): ProximityNotifier<TContract> {
-    const to = (scope: Scope) => Object.fromEntries(Object.entries<Signature>(contract.signatures).map(([name, signature]) =>
-        [name, (...args: unknown[]) => link.enqueue(prepare(() => {
-            const key = keyFor(name, signature, args.length);
-            const sent = JSON.parse(JSON.stringify(args)); // what is changed after the call does not leave
-            return () => link.interact(scope, key, sent);
-        }), `A notification of ${link.contract} could not be sent.`)]
-    )) as Sender<TContract>;
+export function createNotifier<TContract>(link: HubLink, latest: LatestCalls, contract: ProximityContract<TContract>): ProximityNotifier<TContract> {
+    const problem = `A notification of ${link.contract} could not be sent.`;
+    const methods = <TSender>(call: (name: string, signature: Signature, args: unknown[]) => unknown) => Object.fromEntries(
+        Object.entries<Signature>(contract.signatures).map(([name, signature]) => [name, (...args: unknown[]) => call(name, signature, args)])) as TSender;
+    const read = (scope: Scope, name: string, signature: Signature, args: unknown[]) => {
+        const key = keyFor(name, signature, args.length);
+        const sent = JSON.parse(JSON.stringify(args)); // what is changed after the call does not leave
+        return { key, send: () => link.interact(scope, key, sent) };
+    };
+    return {
+        ...targets(scope => methods<Sender<TContract>>((name, signature, args) => {
+            const item = prepare(() => read(scope, name, signature, args).send);
+            latest.sendWaiting(scope);
+            return link.enqueue(item, problem);
+        })),
+        atMostEvery: (delay, key) => {
+            // Beyond, a timer elapses at once.
+            if (!(delay > 0 && delay < 2 ** 31)) throw new RangeError(`atMostEvery needs a positive number of milliseconds, up to 24 days: ${delay}.`);
+            return targets(scope => methods<LatestSender<TContract>>((name, signature, args) => {
+                try {
+                    const call = read(scope, name, signature, args);
+                    latest.add(scope, call.key, key, delay, call.send);
+                } catch (error) {
+                    link.report(problem, error);
+                }
+            }));
+        },
+    };
+}
+
+function targets<TSender>(to: (scope: Scope) => TSender): ProximityTargets<TSender> {
     return {
         toAll: () => to({ Request: "Notify.All" }),
         toAllExcept: (...connectionIds) => to({ Request: "Notify.All.Except", Arguments: connectionIds }),

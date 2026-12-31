@@ -1,10 +1,35 @@
 import { keyFor } from "./contract.js";
-export function createNotifier(link, contract) {
-    const to = (scope) => Object.fromEntries(Object.entries(contract.signatures).map(([name, signature]) => [name, (...args) => link.enqueue(prepare(() => {
-            const key = keyFor(name, signature, args.length);
-            const sent = JSON.parse(JSON.stringify(args)); // what is changed after the call does not leave
-            return () => link.interact(scope, key, sent);
-        }), `A notification of ${link.contract} could not be sent.`)]));
+export function createNotifier(link, latest, contract) {
+    const problem = `A notification of ${link.contract} could not be sent.`;
+    const methods = (call) => Object.fromEntries(Object.entries(contract.signatures).map(([name, signature]) => [name, (...args) => call(name, signature, args)]));
+    const read = (scope, name, signature, args) => {
+        const key = keyFor(name, signature, args.length);
+        const sent = JSON.parse(JSON.stringify(args)); // what is changed after the call does not leave
+        return { key, send: () => link.interact(scope, key, sent) };
+    };
+    return {
+        ...targets(scope => methods((name, signature, args) => {
+            const item = prepare(() => read(scope, name, signature, args).send);
+            latest.sendWaiting(scope);
+            return link.enqueue(item, problem);
+        })),
+        atMostEvery: (delay, key) => {
+            // Beyond, a timer elapses at once.
+            if (!(delay > 0 && delay < 2 ** 31))
+                throw new RangeError(`atMostEvery needs a positive number of milliseconds, up to 24 days: ${delay}.`);
+            return targets(scope => methods((name, signature, args) => {
+                try {
+                    const call = read(scope, name, signature, args);
+                    latest.add(scope, call.key, key, delay, call.send);
+                }
+                catch (error) {
+                    link.report(problem, error);
+                }
+            }));
+        },
+    };
+}
+function targets(to) {
     return {
         toAll: () => to({ Request: "Notify.All" }),
         toAllExcept: (...connectionIds) => to({ Request: "Notify.All.Except", Arguments: connectionIds }),
