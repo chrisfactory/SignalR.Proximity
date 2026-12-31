@@ -18,14 +18,7 @@ internal sealed class GeneratorRun
     /// <param name="source">C# source; "[TypeScript]" stands for the attribute that asks for a file.</param>
     public static GeneratorRun Of(string source)
     {
-        source = "#nullable enable\nusing System; using System.Collections.Generic; using SignalR.Proximity;\n"
-            + source.Replace("[TypeScript]", "[ProximityTypeScriptCodeSync(\"contract.ts\")]");
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(p => Path.GetFileName(p).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(p) == "SignalR.Proximity.Core.dll")
-            .Select(p => MetadataReference.CreateFromFile(p));
-        var compilation = CSharpCompilation.Create("contract" + Guid.NewGuid().ToString("N"),
-            [CSharpSyntaxTree.ParseText(source, path: "Contract.cs")], references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = Compile(source);
         var driver = CSharpGeneratorDriver.Create(new TypeScriptContractGenerator())
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
 
@@ -41,4 +34,31 @@ internal sealed class GeneratorRun
             Problems = [.. diagnostics],
         };
     }
+
+    /// <summary>Runs the generator, then again once another file has changed: tells what became of its results.</summary>
+    public static IncrementalStepRunReason[] ReasonsAfter(string contract, string other, string changed)
+    {
+        var before = Compile(contract, other);
+        var driver = CSharpGeneratorDriver.Create([new TypeScriptContractGenerator().AsSourceGenerator()], driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true)).RunGenerators(before);
+        var tree = before.SyntaxTrees.Last();
+
+        var result = driver.RunGenerators(before.ReplaceSyntaxTree(tree, Parse(changed, tree.FilePath))).GetRunResult().Results.Single();
+
+        Assert.NotEmpty(result.TrackedOutputSteps);
+        return [.. result.TrackedOutputSteps.SelectMany(s => s.Value).SelectMany(s => s.Outputs).Select(o => o.Reason)];
+    }
+
+    private static CSharpCompilation Compile(params string[] sources)
+    {
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Where(p => Path.GetFileName(p).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(p) == "SignalR.Proximity.Core.dll")
+            .Select(p => MetadataReference.CreateFromFile(p));
+        return CSharpCompilation.Create("contract" + Guid.NewGuid().ToString("N"),
+            sources.Select((s, i) => Parse(s, i == 0 ? "Contract.cs" : $"Other{i}.cs")), references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    }
+
+    private static SyntaxTree Parse(string source, string path) => CSharpSyntaxTree.ParseText(
+        "#nullable enable\nusing System; using System.Collections.Generic; using SignalR.Proximity;\n"
+        + source.Replace("[TypeScript]", "[ProximityTypeScriptCodeSync(\"contract.ts\")]"), path: path);
 }

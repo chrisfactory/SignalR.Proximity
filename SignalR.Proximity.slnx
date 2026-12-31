@@ -19,6 +19,7 @@
     <Project Path="src/SignalR.Proximity/SignalR.Proximity.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/SignalR.Proximity.QualityTests/SignalR.Proximity.QualityTests.csproj" />
     <Project Path="tests/SignalR.Proximity.Tests.Contracts/SignalR.Proximity.Tests.Contracts.csproj" />
     <Project Path="tests/SignalR.Proximity.Tests/SignalR.Proximity.Tests.csproj" />
   </Folder>

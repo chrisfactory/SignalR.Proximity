@@ -5,7 +5,8 @@
   "scripts": {
     "build:client": "npm --prefix ../../src/SignalR.Proximity.TS ci && npm --prefix ../../src/SignalR.Proximity.TS run build",
     "typecheck": "tsc --noEmit",
-    "bundle": "esbuild src/client.ts --bundle --platform=node --format=esm --outfile=out/client.mjs --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
+    "bundle": "esbuild client=src/client.ts memory=src/memory.ts --bundle --sourcemap --platform=node --format=esm --outdir=out --out-extension:.js=.mjs --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
+    "coverage": "c8 report --temp-directory out/coverage --allow-external --exclude-after-remap --include \"**/SignalR.Proximity.TS/src/**\" --include \"**/SignalR.Proximity.TS/dist/**\" --reporter text --check-coverage --lines 98 --branches 95",
     "package": "node package.mjs",
     "test": "npm run build:client && npm run typecheck && npm run bundle && npm run package"
   },
@@ -15,6 +16,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "c8": "^9.1.0",
     "esbuild": "^0.25.0",
     "typescript": "~5.9.3"
   }

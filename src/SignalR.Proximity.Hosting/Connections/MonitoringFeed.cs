@@ -17,7 +17,7 @@ namespace SignalR.Proximity.Hosting
     internal sealed class MonitoringFeed
     {
         // As many as the notifications that a client keeps.
-        private const int Limit = 10_000;
+        private readonly int _limit = 10_000;
 
         private static readonly string ListedKey = KeyOf(nameof(IProximityMonitoring.Listed));
         private static readonly string ConnectedKey = KeyOf(nameof(IProximityMonitoring.Connected));
@@ -36,7 +36,7 @@ namespace SignalR.Proximity.Hosting
         /// <summary>From now on, a connection receives the changes.</summary>
         public void Open(HubCallerContext monitor)
         {
-            var screen = new Screen(monitor, Channel.CreateBounded<Message>(new BoundedChannelOptions(Limit) { SingleReader = true }));
+            var screen = new Screen(monitor, Channel.CreateBounded<Message>(new BoundedChannelOptions(_limit) { SingleReader = true }));
             _screens[monitor.ConnectionId] = screen;
             monitor.OnEnded(() =>
             {
@@ -67,7 +67,7 @@ namespace SignalR.Proximity.Hosting
                 // A change that is lost would make the screen wrong for good: it comes back and asks the list again.
                 if (!screen.Queue.Writer.TryWrite(write(description)) && screen.Queue.Writer.TryComplete())
                 {
-                    _logger.LogWarning("A connection that monitors is too slow: {Limit} messages are waiting. It is closed, to start anew.", Limit);
+                    _logger.LogWarning("A connection that monitors is too slow: {Limit} messages are waiting. It is closed, to start anew.", _limit);
                     screen.Monitor.Close();
                 }
         }
