@@ -23,7 +23,7 @@ public class SettingsTests
     }
 
     private static IConfiguration Configuration(params (string Key, string Value)[] values) =>
-        new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => KeyValuePair.Create(v.Key, (string?)v.Value))).Build();
+        new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
 
     /// <summary>The paths of the hubs that the server maps.</summary>
     private static string[] PathsOf(TestServer server) => [.. server.Services.GetRequiredService<EndpointDataSource>().Endpoints

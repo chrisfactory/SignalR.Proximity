@@ -187,6 +187,8 @@ namespace SignalR.Proximity
             _retries.IsReturning = false;
             if (attempts.IsStart)
                 _retries.Begin();
+            else
+                _status.Change(HubConnectionState.Reconnecting); // SignalR may tell the cut after the connection is back
             attempts.Run = Task.Run(() => RunAsync(attempts, accepted));
         }
 
