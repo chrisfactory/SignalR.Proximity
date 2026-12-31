@@ -190,11 +190,18 @@ app.MapProximity<IAlerts>(p => p
 | `UseGroupPolicy(...)` | a client joins any group whose name it knows |
 | `AllowOrigins(...)` | a page from another origin opens a connection with the cookie of its visitor: CORS does not apply to WebSockets, and `SameSite` stops neither another port of the same machine nor a subdomain |
 | `CloseWhenSessionExpires()` | a connection goes on receiving after the end of the session that opened it |
+| `MaxConnectionsPerUser`, `LimitConnectionsPerUser(...)` | one account opens connections until the server is slow for everybody |
 | `IProximityManagement`, below | the connections stay open after a sign-out |
 
 - **`AllowOrigins`** answers 403 to the other origins, on the negotiation and on every transport. List every origin that serves your pages, that of the hub included. Programs that are not browsers send no origin: only an authorization stops them. A page from another origin needs CORS as well: call `UseCors` before `UseAuthorization`.
 - **`CloseWhenSessionExpires`** needs an authentication that tells when it expires, as cookies and JWT do. The client comes back by itself when the session has been renewed, and is refused otherwise. The date is strict: the five minutes of tolerance of `JwtBearer` do not extend it. A cookie that slides does not extend a connection already open: it is closed at the first date, then comes back with the new cookie.
-- Neither applies to the local connections of the program. Nothing was tried with Azure SignalR Service, where only the negotiation reaches your server: `AllowOrigins` is checked there, but do not rely on `CloseWhenSessionExpires`.
+- **The limits of connections** are off until you set them, for all the contracts together, for one of them, or both:
+  ```csharp
+  builder.Services.AddProximity(o => o.MaxConnectionsPerUser = 100);
+  app.MapProximity<IAlerts>(p => p.LimitConnectionsPerUser(20));
+  ```
+  A user is the one of `ToUsers`, with all their sessions and devices: 100 leaves room for many tabs, but count higher when several screens or servers share one account. One more connection gets a 429, and those that are open stay. With `KeepConnected()`, the client connects by itself once there is room. A connection whose network is lost without a word keeps its place until the server notices, 30 seconds by default. Visitors without a name are not counted, and each server counts its own.
+- None of them applies to the local connections of the program. Nothing was tried with Azure SignalR Service, where only the negotiation reaches your server: `AllowOrigins` is checked there, but do not rely on `CloseWhenSessionExpires`.
 - **When the content is sensitive, send only an identifier**, and let the receiver ask your API for the rest: it checks the rights of the moment.
 
 ### Monitoring and managing the connections

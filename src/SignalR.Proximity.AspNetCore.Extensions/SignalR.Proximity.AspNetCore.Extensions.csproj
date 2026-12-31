@@ -16,5 +16,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\SignalR.Proximity\SignalR.Proximity.csproj" />
+    <Compile Include="..\SignalR.Proximity.Hosting\RequestUser.cs" Link="RequestUser.cs" />
   </ItemGroup>
 </Project>

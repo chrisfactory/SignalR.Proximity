@@ -28,6 +28,16 @@ namespace SignalR.Proximity.Hosting
         /// <summary>Goes with the closing of the connections whose session expires: they do not come back with it.</summary>
         public bool RefusesExpiredSessions { get; set; }
 
-        public bool NeedsGuard => Origins != null || RefusesExpiredSessions;
+        /// <summary>The contract, for those that count its connections.</summary>
+        public string Contract { get; set; } = "";
+
+        public int? MaxContractConnectionsPerUser { get; set; }
+
+        /// <summary>All contracts together.</summary>
+        public int? MaxConnectionsPerUser { get; set; }
+
+        public bool LimitsConnections => MaxConnectionsPerUser != null || MaxContractConnectionsPerUser != null;
+
+        public bool NeedsGuard => Origins != null || RefusesExpiredSessions || LimitsConnections;
     }
 }

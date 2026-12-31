@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 
 namespace SignalR.Proximity.Hosting
 {
-    /// <summary>Refuses the foreign origins and the expired sessions, on every request of a contract: the negotiation as well as each transport.</summary>
+    /// <summary>Refuses the foreign origins, the expired sessions and the connections in excess, on every request of a contract: the negotiation as well as each transport.</summary>
     /// <remarks>
     /// In two places, which may both apply. On the endpoint itself: something else than the routing may choose it. And while routing, after every other policy:
     /// Azure SignalR replaces the endpoint of the negotiation, and what was added to that endpoint is lost without a word.
@@ -76,8 +76,25 @@ namespace SignalR.Proximity.Hosting
                     context.User = new ClaimsPrincipal(new ClaimsIdentity());
                     context.Features.Set<IAuthenticateResultFeature>(null);
                 }
-                await next(context);
+                if (options.LimitsConnections && RequestUser.Of(context) is { Length: > 0 } user)
+                    await LimitAsync(context, user, options, next);
+                else
+                    await next(context);
             };
+        }
+
+        private static async Task LimitAsync(HttpContext context, string user, ProximityHubOptions options, RequestDelegate next)
+        {
+            var limits = context.RequestServices.GetRequiredService<ConnectionLimits>();
+            // A WebSocket over HTTP/2 is a CONNECT.
+            var isTransport = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsConnect(context.Request.Method);
+            var isNegotiation = HttpMethods.IsPost(context.Request.Method) && !context.Request.Query.ContainsKey("id");
+            // The place is taken before the hub opens: a client that never does counts too.
+            using var place = isTransport ? limits.Enter(user, context, options) : null;
+            if (isTransport ? place == null : isNegotiation && !limits.HasRoom(user, options))
+                await RefuseAsync(context, StatusCodes.Status429TooManyRequests, "This user has too many connections.");
+            else
+                await next(context);
         }
 
         private static async Task<bool> NeedsUserAsync(HttpContext context)
