@@ -32,6 +32,11 @@ Two more contracts show the connections of the clients, and cut them after a sig
 app.MapProximityMonitoring().RequireAuthorization("CanMonitor");
 app.MapProximityManagement().RequireAuthorization("CanDisconnect");
 ```
+When people sign in with a cookie, add `AllowOrigins` to these two as well, or a page from another origin acts with the rights of its visitor:
+```csharp
+app.MapProximityManagement(configureOptions: p => p.AllowOrigins("https://admin.example")).RequireAuthorization("CanDisconnect");
+```
+Then, from any client that is accepted:
 ```csharp
 await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.Disconnect());
 ```

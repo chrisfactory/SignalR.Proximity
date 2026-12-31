@@ -165,6 +165,29 @@ public class OriginAndExpirationTests
         }
     }
 
+    [Fact]
+    public async Task An_endpoint_chosen_by_another_policy_is_still_guarded()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.AllowOrigins(Allowed)), s =>
+            s.AddSingleton<MatcherPolicy, ChoosesFirst>());
+        var url = server.Url + Path<ITestContract>();
+
+        Assert.Equal(HttpStatusCode.Forbidden, await OpenWebSocketAsync(url, Foreign));
+        Assert.Equal(HttpStatusCode.SwitchingProtocols, await OpenWebSocketAsync(url, Allowed));
+    }
+
+    /// <summary>The routing stops there: the policies that follow are not called.</summary>
+    private sealed class ChoosesFirst : MatcherPolicy, IEndpointSelectorPolicy
+    {
+        public override int Order => 0;
+        public bool AppliesToEndpoints(IReadOnlyList<Endpoint> endpoints) => true;
+        public Task ApplyAsync(HttpContext httpContext, CandidateSet candidates)
+        {
+            httpContext.SetEndpoint(candidates[0].Endpoint);
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class HostedNegotiation : MatcherPolicy, IEndpointSelectorPolicy
     {
         public override int Order => 1;
@@ -350,6 +373,38 @@ public class OriginAndExpirationTests
             Assert.Equal("Disconnected", await page.GetAsync("state"));
             Assert.Empty(page.Received);
         }
+    }
+
+    [Theory]
+    [InlineData("anonymous", true)]
+    [InlineData("nothing", true)]
+    [InlineData("fallback", false)]   // required for every endpoint of the application
+    public async Task An_expired_session_only_matters_where_a_user_is_needed(string authorization, bool accepted)
+    {
+        var sessions = new Sessions { Tolerant = true, Expires = In(-1) };
+        await using var server = await TestServer.StartAsync(e =>
+        {
+            var hub = e.MapProximity<ITestContract>(p => p.CloseWhenSessionExpires().ReceiveOnly(except: c => c.User?.Identity?.IsAuthenticated == true));
+            if (authorization == "anonymous") hub.RequireAuthorization().AllowAnonymous();
+        }, s =>
+        {
+            s.AddSingleton(sessions);
+            s.AddAuthentication("session").AddScheme<AuthenticationSchemeOptions, SessionAuthentication>("session", null);
+            s.AddAuthorization(o => { if (authorization == "fallback") o.FallbackPolicy = o.DefaultPolicy; });
+        });
+        var client = server.Connect<ITestContract>("ada", b => b.KeepConnected(TimeSpan.FromMilliseconds(100)));
+        var refusals = new List<int?>();
+        client.OnRefused(r => refusals.Add((int?)r.StatusCode));
+
+        Assert.Equal(accepted, await client.StartAsync());
+
+        Assert.Equal(accepted ? [] : [401], refusals);
+        if (!accepted) return;
+        var id = client.ConnectionId;
+        await Task.Delay(TimeSpan.FromSeconds(2.5));   // it is not closed a moment later
+        Assert.Equal(id, client.ConnectionId);
+        // It has lost its identity.
+        await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() => client.Notifier.ToAll().NotifyAndWaitAsync(c => c.Text("forged")));
     }
 
     [Theory]

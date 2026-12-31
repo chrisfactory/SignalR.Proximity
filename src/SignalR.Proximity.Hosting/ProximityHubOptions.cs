@@ -28,6 +28,8 @@ namespace SignalR.Proximity.Hosting
         /// <summary>Goes with the closing of the connections whose session expires: they do not come back with it.</summary>
         public bool RefusesExpiredSessions { get; set; }
 
+        public bool NeedsGuard => Origins != null || RefusesExpiredSessions;
+
         /// <summary>Gives the session of a connection. Only for the hub of <see cref="IProximityManagement"/>.</summary>
         public Func<HubCallerContext, string?>? Session { get; set; }
     }
