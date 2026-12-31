@@ -12,10 +12,14 @@ namespace SignalR.Proximity.Hosting
          where TProximityHub : ProximityHub<TContract>
     {
         private readonly ProximityHubRegistry _registry;
+        private readonly int? _maxConnectionsPerUser;
 
-        public ProximityHubBuilder(ProximityHubRegistry registry)
+        public ProximityHubBuilder(ProximityHubRegistry registry, IOptions<ProximityHostingOptions> application)
         {
             _registry = registry;
+            _maxConnectionsPerUser = application.Value.MaxConnectionsPerUser;
+            if (_maxConnectionsPerUser < 1)
+                throw new InvalidOperationException("MaxConnectionsPerUser must be at least 1, or null for no limit.");
             Services = new ServiceCollection();
             Services.AddOptions<ProximityConfigurationCore>(); 
             Services.AddSingleton<IContractDescriptor<TContract>, ContractDescriptor<TContract>>();
@@ -33,6 +37,8 @@ namespace SignalR.Proximity.Hosting
             var patternProvider = provider.GetRequiredService<IPatternProvider>();
             var pattern = patternProvider.GetPattern();
             var options = provider.GetRequiredService<IOptions<ProximityHubOptions>>().Value;
+            options.Contract = ContractName.Of(typeof(TContract));
+            options.MaxConnectionsPerUser = _maxConnectionsPerUser;
             _registry.Add<TProximityHub, TContract>(pattern, options);
             var endpoint = endPointBuilder.MapHub<TProximityHub>(pattern, o =>
             {
