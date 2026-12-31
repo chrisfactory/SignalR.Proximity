@@ -91,9 +91,9 @@ public class OriginAndExpirationTests
     public async Task A_client_learns_that_its_origin_is_refused(HttpTransportType transport)
     {
         await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.AllowOrigins(Allowed)));
-        var refusals = new List<int?>();
+        var refusals = new System.Collections.Concurrent.ConcurrentQueue<int?>();
         var foreign = server.Connect<ITestContract>("eve", b => b.KeepConnected(), o => { o.Transports = transport; o.Headers["Origin"] = Foreign; });
-        foreign.OnRefused(r => refusals.Add((int?)r.StatusCode));
+        foreign.OnRefused(r => refusals.Enqueue((int?)r.StatusCode));
         var page = server.Connect<ITestContract>("ada", null, o => { o.Transports = transport; o.Headers["Origin"] = Allowed; });
         var receiver = new TextReceiver();
         page.Client.Attach(receiver);
@@ -103,6 +103,7 @@ public class OriginAndExpirationTests
         await page.Notifier.ToAll().NotifyAndWaitAsync(c => c.Text("hello"));
 
         await Eventually.TrueAsync(() => receiver.Received is ["hello"]);
+        await Eventually.TrueAsync(() => !refusals.IsEmpty);   // told in the background
         Assert.Equal([403], refusals);
     }
 
@@ -393,16 +394,21 @@ public class OriginAndExpirationTests
             s.AddAuthorization(o => { if (authorization == "fallback") o.FallbackPolicy = o.DefaultPolicy; });
         });
         var client = server.Connect<ITestContract>("ada", b => b.KeepConnected(TimeSpan.FromMilliseconds(100)));
-        var refusals = new List<int?>();
-        client.OnRefused(r => refusals.Add((int?)r.StatusCode));
+        var refusals = new System.Collections.Concurrent.ConcurrentQueue<int?>();
+        client.OnRefused(r => refusals.Enqueue((int?)r.StatusCode));
 
         Assert.Equal(accepted, await client.StartAsync());
 
-        Assert.Equal(accepted ? [] : [401], refusals);
-        if (!accepted) return;
+        if (!accepted)
+        {
+            await Eventually.TrueAsync(() => !refusals.IsEmpty);   // told in the background
+            Assert.Equal([401], refusals);
+            return;
+        }
         var id = client.ConnectionId;
         await Task.Delay(TimeSpan.FromSeconds(2.5));   // it is not closed a moment later
         Assert.Equal(id, client.ConnectionId);
+        Assert.Empty(refusals);
         // It has lost its identity.
         await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() => client.Notifier.ToAll().NotifyAndWaitAsync(c => c.Text("forged")));
     }
