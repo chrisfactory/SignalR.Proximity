@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\SignalR.Proximity.Tests\TestServer.cs;..\SignalR.Proximity.Tests\Eventually.cs;..\SignalR.Proximity.Tests\TextReceiver.cs;..\SignalR.Proximity.Tests\Repository.cs" LinkBase="Shared" />
+    <Compile Include="..\SignalR.Proximity.Tests\TestServer.cs;..\SignalR.Proximity.Tests\Backplane.cs;..\SignalR.Proximity.Tests\Eventually.cs;..\SignalR.Proximity.Tests\TextReceiver.cs;..\SignalR.Proximity.Tests\Repository.cs" LinkBase="Shared" />
     <AssemblyMetadata Include="InteropDirectory" Value="$(MSBuildProjectDirectory)\..\interop" />
   </ItemGroup>
 

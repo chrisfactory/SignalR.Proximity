@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Proximity.Tests.Contracts;
 using SignalR.Proximity.Hosting;
 using Xunit.Abstractions;
@@ -99,6 +100,42 @@ public class LoadTests(ITestOutputHelper output)
         await Eventually.TrueAsync(() => accepted.Except(received.Received).Any() == false, "An accepted message is lost.");
         Assert.Equal(received.Received.Length, received.Received.Distinct().Count());
         await Task.WhenAll(connections.Select(c => c.StopAsync()));
+    }
+
+    /// <summary>What is sent to a screen never leaves.</summary>
+    private sealed class Stuck<THub>(ILogger<DefaultHubLifetimeManager<THub>> logger) : Backplane<THub>(logger) where THub : Hub
+    {
+        public override Task SendConnectionAsync(string c, string n, object?[] a, CancellationToken t = default) =>
+            typeof(THub).Name == "MonitoringHub" ? Task.Delay(Timeout.Infinite, t) : base.SendConnectionAsync(c, n, a, t);
+    }
+
+    /// <summary>Its queue does not grow for ever, and it slows nobody down.</summary>
+    [Fact]
+    public async Task A_screen_too_slow_is_closed()
+    {
+        await using var server = await TestServer.StartAsync(e =>
+        {
+            e.MapProximity<ITestContract>();
+            e.MapProximityMonitoring();
+        }, s =>
+        {
+            s.AddSingleton(typeof(HubLifetimeManager<>), typeof(Stuck<>));
+            IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());
+        });
+        var screen = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityMonitoring>();
+        Assert.True(await screen.StartAsync());
+        var endPoint = RemoteOf(server);
+
+        // Two changes each, for a limit of 10,000.
+        await Parallel.ForEachAsync(Enumerable.Range(0, 5010), new ParallelOptions { MaxDegreeOfParallelism = 32 }, async (i, _) =>
+        {
+            if (i == 4900) Assert.Equal(HubConnectionState.Connected, screen.State);
+            var visitor = endPoint.Connect<ITestContract>();
+            Assert.True(await visitor.StartAsync());
+            await visitor.StopAsync();
+        });
+
+        await Eventually.TrueAsync(() => screen.State == HubConnectionState.Disconnected, "The screen is not closed.");
     }
 
     /// <summary>What an application would write without the library.</summary>
