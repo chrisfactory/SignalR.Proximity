@@ -9,9 +9,12 @@ export class SendQueue {
         this._aloneUnderWay = false;
         this._done = 0;
     }
-    /** Adds an item, and returns its result. */
-    send(item) {
-        return this._isFull() ?? this._add(item, false);
+    /**
+     * Adds an item, and returns its result.
+     * @param always Even when the queue is full: for a caller that has its own limit.
+     */
+    send(item, always = false) {
+        return (always ? undefined : this._isFull()) ?? this._add(item, false);
     }
     /**
      * Adds an item that starts once the previous ones are over, and ends before the next ones start.

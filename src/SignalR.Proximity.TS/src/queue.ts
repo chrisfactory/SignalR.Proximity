@@ -12,9 +12,12 @@ export class SendQueue {
     private _aloneUnderWay = false;
     private _done = 0;
 
-    /** Adds an item, and returns its result. */
-    send(item: () => Promise<void>): Promise<void> {
-        return this._isFull() ?? this._add(item, false);
+    /**
+     * Adds an item, and returns its result.
+     * @param always Even when the queue is full: for a caller that has its own limit.
+     */
+    send(item: () => Promise<void>, always = false): Promise<void> {
+        return (always ? undefined : this._isFull()) ?? this._add(item, false);
     }
 
     /**

@@ -17,6 +17,7 @@ namespace SignalR.Proximity
         private readonly List<Subscription<ConnectionRefusal>> _onRefused = new List<Subscription<ConnectionRefusal>>();
         private ConnectionRefusal? _lastRefusal;
         private HubConnectionState _state = HubConnectionState.Disconnected;
+        private int _connections;
         private Task _calls = Task.CompletedTask;
 
         public ConnectionStatus(SendQueue queue) => _queue = queue;
@@ -24,10 +25,14 @@ namespace SignalR.Proximity
         public HubConnectionState State { get { lock (_lock) return _state; } }
 
         /// <summary>The connection is ready to use, for the first time or again.</summary>
+        /// <summary>How many times the connection was made: another number tells that there was a cut. The callbacks may come late, this does not.</summary>
+        public int Connections { get { lock (_lock) return _connections; } }
+
         public void Connected()
         {
             lock (_lock)
             {
+                _connections++;
                 Change(HubConnectionState.Connected);
                 Call(_onConnected, HubConnectionState.Connected);
             }

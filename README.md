@@ -94,6 +94,17 @@ Both accept an `async` action. Its calls leave together once it is over, and its
 ```csharp
 await cnx.Notifier.ToAll().NotifyAsync(async t => t.MyNotification(await LoadAsync()));
 ```
+### A state that changes often
+A progress may change hundreds of times per second, while only its latest value matters. `AtMostEvery` sends the first one at once, then no more than one per delay, and the last one always arrives:
+```csharp
+await cnx.Notifier.ToUsers("ada").AtMostEvery(TimeSpan.FromSeconds(1)).NotifyAsync(t => t.Progress(42));
+```
+- **A call only replaces the one that waits** on the same connection, for the same targets, with the same method. When a method tells the state of several things, name each of them, or they replace each other: `AtMostEvery(delay, key: file.Name)`.
+- **What is sent to the same targets without `AtMostEvery` does not overtake what waits**: `Finished` arrives after the last `Progress`. Send `Finished` without `AtMostEvery`, and name the targets the same way: `ToAll()` may overtake what waits for `ToUsers("ada")`.
+- **During a cut, the latest call waits** for the connection to come back, instead of being lost as others are. When the cut hides whether it had arrived, it leaves again: it may arrive twice, even after `Finished`. If the connection does not come back, the error goes to the logger.
+- `StopAsync` sends what waits. Errors go to the logger, as for any `NotifyAsync`. `NotifyAndWaitAsync` is refused: a call that is replaced has no result.
+
+### Errors and order
 An error is a closed connection, or a refusal of the server. Those of `NotifyAsync` go to the logger of the application, in the category `SignalR.Proximity.INotifier`, as everything the connection has to say that nobody awaits: an error of a receiver or of a callback, a refusal, a start that gives up. To replace it for one connection:
 ```csharp
 await cnx.StartAsync(config => config.Notifier.SetLogger(logger));

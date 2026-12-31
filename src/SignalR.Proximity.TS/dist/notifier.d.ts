@@ -1,24 +1,40 @@
 import { ProximityContract } from "./contract.js";
+import type { LatestCalls } from "./latest.js";
 import type { HubLink } from "./link.js";
-/** Sends the methods of a contract to the participants it targets. */
-export interface ProximityNotifier<TContract> {
+/** Chooses the participants who receive. */
+export interface ProximityTargets<TSender> {
     /** Everyone, this connection included. */
-    toAll(): Sender<TContract>;
+    toAll(): TSender;
     /** Everyone, except these connections. */
-    toAllExcept(...connectionIds: string[]): Sender<TContract>;
+    toAllExcept(...connectionIds: string[]): TSender;
     /** Everyone, except this connection. */
-    toOthers(): Sender<TContract>;
+    toOthers(): TSender;
     /** These users, on all their connections. */
-    toUsers(...userIds: string[]): Sender<TContract>;
+    toUsers(...userIds: string[]): TSender;
     /** The members of these groups. */
-    toGroups(...groups: string[]): Sender<TContract>;
+    toGroups(...groups: string[]): TSender;
     /** The members of a group, except these connections. */
-    toGroupExcept(group: string, ...connectionIds: string[]): Sender<TContract>;
+    toGroupExcept(group: string, ...connectionIds: string[]): TSender;
     /** The members of a group, except this connection. */
-    toOthersInGroup(group: string): Sender<TContract>;
+    toOthersInGroup(group: string): TSender;
     /** These connections. */
-    toClients(...connectionIds: string[]): Sender<TContract>;
+    toClients(...connectionIds: string[]): TSender;
 }
+/** Sends the methods of a contract to the participants it targets. */
+export interface ProximityNotifier<TContract> extends ProximityTargets<Sender<TContract>> {
+    /**
+     * For a state that changes often, such as a progress: sends no more than one call per delay, the latest. The first one leaves at once, and the last one always arrives.
+     *
+     * A call only replaces the one that waits on the same connection, for the same targets, with the same method and the same key. When the connection is cut, the latest
+     * leaves once it is back. When the cut hides whether it had arrived, it leaves again: it may arrive twice, even after a message sent since. If the connection does not come back,
+     * or is not started, the error goes to the logger. `stop()` sends what waits. What is sent to the same targets without `atMostEvery` does not overtake what waits: send the end of a progress so. Two methods that both have a delay keep no order between them.
+     * @param delay The shortest time between two calls, in milliseconds.
+     * @param key What the call is about, when the same method tells the state of several things: the file of a progress, for instance.
+     */
+    atMostEvery(delay: number, key?: string): ProximityTargets<LatestSender<TContract>>;
+}
+/** The methods of a contract. They return nothing to wait for: a call that is replaced has no result. Errors go to the logger. */
+export type LatestSender<TContract> = Readonly<TContract>;
 /**
  * The methods of a contract. Messages leave in the order of the calls, as they were at the time of the call.
  * Each returns a promise that ends once the server has processed the message. An error goes to whoever awaits it, or to the logger when nobody does.
@@ -51,5 +67,5 @@ type Sending<TMethod> = TMethod extends {
     (...a: A): Promise<void>;
     (...b: B): Promise<void>;
 } : TMethod extends (...a: infer A) => void ? (...a: A) => Promise<void> : never;
-export declare function createNotifier<TContract>(link: HubLink, contract: ProximityContract<TContract>): ProximityNotifier<TContract>;
+export declare function createNotifier<TContract>(link: HubLink, latest: LatestCalls, contract: ProximityContract<TContract>): ProximityNotifier<TContract>;
 export {};

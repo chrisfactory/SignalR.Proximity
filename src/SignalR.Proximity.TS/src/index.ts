@@ -5,6 +5,6 @@ export { managementContract, monitoringContract } from "./connections.js";
 export type { ProximityConnectionInfo, ProximityManagement, ProximityMonitoring } from "./connections.js";
 export type { ConnectionState } from "./status.js";
 export type { ProximityClient } from "./client.js";
-export type { ProximityNotifier, Sender } from "./notifier.js";
+export type { LatestSender, ProximityNotifier, ProximityTargets, Sender } from "./notifier.js";
 export type { ProximityContract, OverloadSignature } from "./contract.js";
 export type { ConnectionRefusal } from "./refusal.js";

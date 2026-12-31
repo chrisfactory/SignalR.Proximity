@@ -1,0 +1,150 @@
+import { SendQueue } from "./queue.js";
+/** A call may fail a little before SignalR tells the cut that ended it. */
+const timeToNoticeACut = 1000;
+/**
+ * The calls of which only the latest matters: one leaves at once, then no more than one per delay, and the last one always leaves.
+ * A call replaces the one that waits for the same targets, with the same method and the same key. While the connection is being made or comes back,
+ * it waits; one that was under way during a cut leaves again, unless a newer one has replaced it.
+ */
+export class LatestCalls {
+    constructor(_link, _status) {
+        this._link = _link;
+        this._status = _status;
+        this._targets = new Map();
+        this._count = 0;
+        this._connections = 0;
+        _status.onStateChanged(state => {
+            if (state === "Connected")
+                this._connections++;
+            for (const slot of this._slots())
+                this._advance(slot);
+        });
+    }
+    add(scope, method, key, delay, send) {
+        const target = nameOf(scope);
+        const name = JSON.stringify([method, key]);
+        let slot = this._targets.get(target)?.get(name);
+        if (!slot) {
+            if (this._count >= SendQueue.capacity) {
+                // Too many to remember: this one leaves as any other.
+                this._link.queue.send(send).catch(error => this._report(error));
+                return;
+            }
+            const slots = this._targets.get(target) ?? new Map();
+            this._targets.set(target, slots);
+            slot = {
+                delay, underWay: 0, remove: () => {
+                    if (!slots.delete(name))
+                        return;
+                    this._count--;
+                    if (slots.size === 0)
+                        this._targets.delete(target);
+                }
+            };
+            slots.set(name, slot);
+            this._count++;
+        }
+        if (slot.waiting)
+            this._tellIfRefused(slot.waiting);
+        slot.delay = delay;
+        slot.latest = slot.waiting = { send };
+        this._advance(slot);
+    }
+    /**
+     * What waits for these targets leaves now: an ordinary message does not overtake it.
+     * Without waiting for the state to be Connected: SignalR may already be, and the message would then be the first one.
+     */
+    sendWaiting(scope) {
+        if (this._count === 0)
+            return;
+        for (const slot of this._targets.get(nameOf(scope))?.values() ?? []) {
+            if (slot.waiting && !this._hasFailedHere(slot.waiting))
+                this._send(slot, slot.waiting);
+        }
+    }
+    /** Puts everything that waits in the queue, even without a connection: the errors then say what is lost. */
+    sendAll() {
+        for (const slot of this._slots())
+            this._sendOrGiveUp(slot);
+    }
+    get _canSend() {
+        return this._status.state === "Connected" || this._status.state === "Disconnected";
+    }
+    _slots() {
+        return [...this._targets.values()].flatMap(slots => [...slots.values()]);
+    }
+    _advance(slot) {
+        // Nothing to spare: the errors are told, and the next connection starts anew.
+        if (this._status.state === "Disconnected") {
+            clearTimeout(slot.timer);
+            slot.timer = undefined;
+        }
+        // One at a time: when the server is slow, calls are replaced rather than piled up.
+        if (slot.timer !== undefined || slot.underWay > 0)
+            return;
+        if (!slot.waiting) {
+            slot.remove();
+            return;
+        }
+        // Else a change of state comes here again.
+        if (!this._canSend)
+            return;
+        this._sendOrGiveUp(slot);
+        this._pause(slot, slot.delay);
+    }
+    _pause(slot, delay) {
+        clearTimeout(slot.timer);
+        slot.timer = setTimeout(() => {
+            slot.timer = undefined;
+            this._advance(slot);
+        }, delay);
+    }
+    _sendOrGiveUp(slot) {
+        const call = slot.waiting;
+        if (!call)
+            return;
+        if (!this._hasFailedHere(call))
+            return this._send(slot, call);
+        slot.waiting = undefined;
+        this._report(call.failure.error);
+    }
+    /** There was no cut since, or it is not known yet: the call would fail again. */
+    _hasFailedHere(call) {
+        return call.failure !== undefined && call.connection === this._connections && this._status.state === "Connected";
+    }
+    /** A newer call replaces it, but a refusal must be told. */
+    _tellIfRefused(call) {
+        if (call.failure)
+            setTimeout(() => { if (this._hasFailedHere(call))
+                this._report(call.failure.error); }, timeToNoticeACut);
+    }
+    _send(slot, call) {
+        slot.waiting = undefined;
+        slot.underWay++;
+        // Waits for its turn when the queue is full.
+        this._link.queue.send(() => {
+            call.connection = this._connections;
+            return call.send();
+        }, true).catch(error => {
+            call.failure = { error };
+            if (this._status.state === "Disconnected")
+                this._report(error);
+            else if (slot.latest === call) {
+                slot.waiting = call;
+                this._pause(slot, Math.max(slot.delay, timeToNoticeACut));
+            }
+            else
+                this._tellIfRefused(call);
+        }).then(() => {
+            slot.underWay--;
+            this._advance(slot);
+        });
+    }
+    _report(error) {
+        this._link.report(`A notification of ${this._link.contract} could not be sent.`, error);
+    }
+}
+/** The same for the same targets, in any order. */
+function nameOf(scope) {
+    return JSON.stringify([scope.Request, scope.Argument, [...new Set(scope.Arguments)].sort()]);
+}

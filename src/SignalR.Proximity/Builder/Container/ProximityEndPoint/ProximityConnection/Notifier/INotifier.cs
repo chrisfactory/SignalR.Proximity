@@ -51,5 +51,19 @@ namespace SignalR.Proximity
         /// <param name="action">The action to invoke on the contract.</param>
         /// <returns>A task that fails when the action fails, when the connection is closed or when the server refuses the call.</returns>
         Task NotifyAndWaitAsync(Func<TContract, Task> action);
+
+        /// <summary>
+        /// For a state that changes often, such as a progress: sends no more than one call per delay, the latest. The first one leaves at once, and the last one always arrives.
+        /// </summary>
+        /// <remarks>
+        /// A call only replaces the one that waits on the same connection, for the same targets, with the same method and the same key. When the connection is cut, the latest
+        /// leaves once it is back. When the cut hides whether it had arrived, it leaves again: it may arrive twice, even after a message sent since. If the connection does not come back,
+        /// or is not started, the error goes to the logger. <c>StopAsync</c> sends what waits. What is sent to the same targets without <c>AtMostEvery</c> does not overtake what waits: send the end of a progress so. Two methods that both have a delay keep no order between them.
+        /// </remarks>
+        /// <param name="delay">The shortest time between two calls, up to 24 days.</param>
+        /// <param name="key">What the call is about, when the same method tells the state of several things: the file of a progress, for instance.</param>
+        /// <returns>A caller for <c>NotifyAsync</c>. Its <c>NotifyAndWaitAsync</c> is refused: a call that is replaced has no result.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">The delay is not positive, or is too long.</exception>
+        INotifierCaller<TContract> AtMostEvery(TimeSpan delay, string? key = null);
     }
 }
