@@ -213,12 +213,17 @@ public class SendingTests
     /// <summary>Refused, then out of reach: an answer, then none.</summary>
     private sealed class RefusesThenLeaves : HttpMessageHandler
     {
+        private readonly HttpResponseMessage _refusal = new(HttpStatusCode.Forbidden);
         private int _asked;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Interlocked.Increment(ref _asked) == 1
-                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { RequestMessage = request })
-                : throw new HttpRequestException("out of reach");
+            Interlocked.Increment(ref _asked) == 1 ? Task.FromResult(_refusal) : throw new HttpRequestException("out of reach");
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _refusal.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     [Fact]
