@@ -1,0 +1,2 @@
+# The largest cyclomatic complexity of a method. Split a method rather than raise it.
+CA1502: 16
