@@ -3,11 +3,11 @@
     <TargetFrameworks>net11.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <RootNamespace>SignalR.Proximity.AspNetCore</RootNamespace>
+    <RootNamespace>SignalR.Proximity</RootNamespace>
 
     <PackageId>SignalR.Proximity.AspNetCore.Extensions</PackageId>
-    <PackageDescription>SignalR.Proximity in an ASP.NET Core application that sends, wherever the hub is: target the user of the current web request.</PackageDescription>
-    <PackageTags>$(CommonTags);user;request</PackageTags>
+    <PackageDescription>ASP.NET Core extensions of SignalR.Proximity, for a web application that sends typed SignalR messages, wherever the hub is: ToCurrentUser() targets the user of the web request being served, on all their connections.</PackageDescription>
+    <PackageTags>$(CommonTags);client;contract;extensions;httpcontext;current-user</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
     <EnableNETAnalyzers>True</EnableNETAnalyzers>

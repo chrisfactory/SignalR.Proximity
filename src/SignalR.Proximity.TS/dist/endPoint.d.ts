@@ -18,7 +18,7 @@ export declare class ProximityEndPoint {
     /**
      * Keeps trying for as long as the server is absent, at the first start and after each cut.
      * The attempts are more and more spaced out. They end with stop(), or when the server refuses the connection, which onRefused tells.
-     * @param maxDelay The longest delay between two attempts, in milliseconds.
+     * @param maxDelay The longest delay between two attempts, in milliseconds. More than zero.
      */
     keepConnected(maxDelay?: number): this;
     /**

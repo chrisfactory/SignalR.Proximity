@@ -7,7 +7,7 @@ namespace SignalR.Proximity.Hosting
     public static partial class IProximityHubBuilderExtensions
     {
         /// <summary>
-        /// Uses a custom pattern provider type.
+        /// Chooses the path of the hub with a class of the application. The clients must choose the same one.
         /// </summary>
         /// <typeparam name="TPatternProvider">The pattern provider type.</typeparam>
         /// <param name="builder">The builder.</param>
@@ -19,10 +19,10 @@ namespace SignalR.Proximity.Hosting
             return builder;
         }
         /// <summary>
-        /// Uses a custom pattern provider action.
+        /// Chooses the path of the hub with a function. The clients must choose the same one.
         /// </summary>
         /// <param name="builder">The builder.</param>
-        /// <param name="actionPattern">The action to generate the pattern.</param>
+        /// <param name="actionPattern">Gives the path from the settings and the contract.</param>
         /// <returns>The builder.</returns>
         public static IProximityHubBuilder UsePatternProvider(this IProximityHubBuilder builder, Func<ProximityConfigurationCore, IContractDescriptor, string> actionPattern)
         {

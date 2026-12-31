@@ -7,7 +7,10 @@ const emit = (event: string, data: object = {}) => console.log(JSON.stringify({ 
 const received = (method: keyof ITestContract) => (...args: unknown[]) => emit("received", { method, args });
 
 const handler: ITestContract = {
-    Text: received("Text"),
+    Text: (...args) => {
+        received("Text")(...args);
+        if (args[0] === "careless") throw new Error("careless receiver");
+    },
     TwoTexts: received("TwoTexts"),
     Numbers: received("Numbers"),
     Lists: received("Lists"),
@@ -54,6 +57,12 @@ const management = endPoint.connect(managementContract);
 const forget = (text: string) => { notifier.Text(text); };
 const commands: Record<string, (...args: any[]) => unknown> = {
     send: (method: keyof ITestContract, ...args: unknown[]) => (notifier[method] as (...a: unknown[]) => unknown)(...args),
+    sendTo: (target: "toAll", targets: string[], method: keyof ITestContract, ...args: unknown[]) =>
+        ((connection.notifier[target] as (...t: string[]) => typeof notifier)(...targets)[method] as (...a: unknown[]) => unknown)(...args),
+    // Together, and the join in the middle.
+    sendThenJoin: (group: string) => Promise.all([notifier.Text("1"), notifier.Text("2"), connection.client.joinGroups(group), notifier.Text("3")]),
+    keepConnectedFor: (delay: number) => { new ProximityEndPoint("http://localhost").keepConnected(delay); },
+    urlOf: (path: string) => new ProximityEndPoint("http://localhost/base").withUserName("a b").connect(testContract, path).hubConnection.baseUrl,
     attach: () => connection.client.attach(handler),
     detach: () => connection.client.detach(handler),
     forget,
@@ -80,10 +89,6 @@ const commands: Record<string, (...args: any[]) => unknown> = {
         await management.start();
         const target = management.notifier.toUsers(user);
         await (contracts ? target.Disconnect(contracts) : target.Disconnect());
-    },
-    disconnectSession: async (session: string) => {
-        await management.start();
-        await management.notifier.toAll().DisconnectSession(session);
     },
     start: () => connection.start(),
     connectionId: () => connection.connectionId,

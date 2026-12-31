@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Proximity.Tests.Contracts;
-using SignalR.Proximity.AspNetCore;
 using SignalR.Proximity.Hosting;
 
 namespace SignalR.Proximity.Tests;

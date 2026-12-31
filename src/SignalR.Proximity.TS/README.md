@@ -51,7 +51,9 @@ cnx.notifier.toAll().Changed(id);                  // NotifyAsync in .NET: the e
 endPoint.withLogger(error => report(error));       // a function, for these errors
 endPoint.withLogger(logger);                       // an ILogger of @microsoft/signalr: also receives what SignalR writes
 ```
-The messages are those of the .NET client, and name the contract.
+No more than 10,000 sends can wait for their turn: the next ones fail, `joinGroups` and `quitGroups` included.
+
+What the connection has to say goes there too: an error of a method that you attach or of a callback, a refusal after a cut. Each message names the contract.
 
 ## Groups
 ```ts
@@ -64,6 +66,7 @@ When the server refuses one group, none is joined and the call fails. After a cu
 When the server maps these hubs and authorizes the user, `monitoringContract` and `managementContract` are contracts like the others:
 ```typescript
 import { managementContract, monitoringContract } from "@signalr-proximity/client";
+import { orders } from "./IOrders";
 
 const monitoring = endPoint.connect(monitoringContract);
 monitoring.client.attach({
@@ -78,9 +81,8 @@ await monitoring.start();
 const management = endPoint.connect(managementContract);
 await management.start();
 await management.notifier.toUsers("ada").Disconnect();                       // every contract
-await management.notifier.toUsers("ada").Disconnect([ordersContract.path]);  // only this one
+await management.notifier.toUsers("ada").Disconnect([orders.path]);           // only this one
 await management.notifier.toClients(connection.connectionId).Disconnect();   // only this client
-await management.notifier.toUsers("ada").DisconnectSession(session);         // only this device
 ```
 
 ## Settings
@@ -104,11 +106,11 @@ cnx.onRefused(refusal => { if (refusal.statusCode === 401) location.href = "/log
 ```
 - At the first `start()`, a refusal ends the attempts and makes `start()` fail.
 - After a cut, `keepConnected()` stops too, after one more attempt for a first 401: the session may just have been renewed. By default, the attempts go on until the last delay, and the refusal is told once.
-- A 404 after a successful connection is a server being replaced: it goes to the logger once, and the client waits.
+- A 404 after a cut is a server being replaced: it goes to the logger once, and the client waits. With `keepConnected()`, a later `start()` waits too.
 - Without any `onRefused`, a refusal after a cut goes to the logger.
 - An error of your own `accessTokenFactory`, or of the hub while it opens the connection, is not a refusal: it goes to the logger once, and the attempts go on.
 
-`start()` starts anew: join the groups again. When a page skips the negotiation of SignalR, or is redirected to another site, the browser hides the reason: a refusal then looks like an absent server.
+`start()` starts anew: join the groups again. While the connection comes back by itself, it fails: wait for `onConnected`. When a page skips the negotiation of SignalR, or is redirected to another site, the browser hides the reason: a refusal then looks like an absent server.
 
 An attempt succeeds once the server can reach the page: what it sends from then on arrives. `start()`, the state `"Connected"` and `onConnected` all wait for this moment. A server that falls meanwhile, or does not answer within `cnx.hubConnection.serverTimeoutInMilliseconds` (30 seconds), is a failed attempt like any other.
 

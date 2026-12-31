@@ -494,7 +494,7 @@ public class ReadyTests
         Assert.False(cancelled.IsCompleted);
 
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(Soon));
+        Assert.False(await cancelled.WaitAsync(Soon));
         Assert.Equal(HubConnectionState.Connecting, connection.State);
         _busy.Release();
         Assert.True(await other.WaitAsync(Soon));
@@ -506,7 +506,7 @@ public class ReadyTests
         await HeldAsync(2);
         await Task.Delay(Eventually.Quiet);
         alone.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(Soon));
+        Assert.False(await start.WaitAsync(Soon));
         Assert.Equal(HubConnectionState.Disconnected, connection.State);
         _busy.Release();
         await Task.Delay(Eventually.Quiet);
@@ -576,7 +576,7 @@ public class ReadyTests
     }
 
     [Fact]
-    public async Task A_local_connection_does_not_wait()
+    public async Task A_local_connection_waits_too()
     {
         await using var server = await StartServerAsync();
         _busy.Hold();
@@ -585,9 +585,13 @@ public class ReadyTests
         program.OnStateChanged(_states.Enqueue);
         program.OnConnected(() => { Interlocked.Increment(ref _connected); });
 
-        Assert.True(await program.StartAsync().WaitAsync(Soon));
-        await Eventually.TrueAsync(() => _connected == 1);
+        var start = program.StartAsync();
+        await HeldAsync();
+        await Task.Delay(Eventually.Quiet);
+        Assert.False(start.IsCompleted);
         _busy.Release();
+        Assert.True(await start.WaitAsync(Soon));
+        await Eventually.TrueAsync(() => _connected == 1);
         await program.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("x"));
 
         await Eventually.TrueAsync(() => _receiver.Received.Length == 1);

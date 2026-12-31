@@ -9,7 +9,7 @@ namespace SignalR.Proximity
     public interface IClient<TContract>
     {
         /// <summary>
-        /// Attaches an implementation instance to handle contract callbacks. Attaching it again changes nothing.
+        /// Attaches an implementation instance to handle contract callbacks. Attaching it again changes nothing. An error of a method goes to the logger.
         /// </summary>
         /// <typeparam name="T">The type of the instance, must implement the contract.</typeparam>
         /// <param name="instance">The instance to attach.</param>
@@ -20,7 +20,7 @@ namespace SignalR.Proximity
         /// </summary>
         /// <typeparam name="T">The type of the instance, must implement the contract.</typeparam>
         /// <param name="instance">The instance to detach.</param>
-        void Dettach<T>(T instance) where T : class, TContract;
+        void Detach<T>(T instance) where T : class, TContract;
 
         /// <summary>
         /// Joins the specified groups. Fails when the connection is closed or when the server refuses a group.

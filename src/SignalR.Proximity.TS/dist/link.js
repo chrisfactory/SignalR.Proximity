@@ -15,4 +15,8 @@ export class HubLink {
     enqueue(item, problem) {
         return Reported.of(this.queue.send(item), problem, this.report);
     }
+    /** The same, once the previous items are over and before the next ones start. */
+    enqueueAlone(item, problem) {
+        return Reported.of(this.queue.sendAlone(item), problem, this.report);
+    }
 }

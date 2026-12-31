@@ -12,6 +12,7 @@ namespace SignalR.Proximity.Hosting
     /// <summary>Does what its contract asks about the connections, instead of passing it on.</summary>
     internal abstract class AboutConnectionsHub<TContract> : ProximityHub<TContract>, IAboutConnectionsHub
     {
+        private readonly ProximityHubRegistry _hubs;
         private readonly string _request;
         private readonly string _key;
         private readonly string _keyWithContracts;
@@ -22,15 +23,13 @@ namespace SignalR.Proximity.Hosting
         protected AboutConnectionsHub(ConnectionRegistry connections, ProximityHubRegistry hubs, string request)
         {
             Connections = connections;
-            Hubs = hubs;
+            _hubs = hubs;
             _request = request;
             _key = KeyOf(request);
             _keyWithContracts = KeyOf(request, typeof(string[]));
         }
 
         protected ConnectionRegistry Connections { get; }
-
-        protected ProximityHubRegistry Hubs { get; }
 
         protected abstract string MapMethod { get; }
 
@@ -51,26 +50,21 @@ namespace SignalR.Proximity.Hosting
                 return base.Interact(request, metaArgs);
             if (Context.Features.Get<LocalParticipant>() == null && Options.NotifyPolicy?.Invoke(Context) == false)
                 throw Refuse("ReceiveOnly does not let this client ask anything");
-            return AskAsync(request ?? new ProximityHubRequest(), metaArgs);
-        }
-
-        protected virtual Task AskAsync(ProximityHubRequest request, object[] metaArgs)
-        {
-            var asked = request.Argument;
+            var asked = request?.Argument;
             if (asked != _key && asked != _keyWithContracts)
                 throw Refuse($"on this contract, only {_request} can be asked");
-            return AnswerAsync(ReadTarget(request.Scope), asked == _keyWithContracts ? ReadContracts(metaArgs) : null);
+            return AnswerAsync(ReadTarget(request?.Scope), asked == _keyWithContracts ? ReadContracts(metaArgs) : null);
         }
 
-        protected static ConnectionTarget ReadTarget(ScopeDefinitionBase? scope) => scope?.Request switch
+        private static ConnectionTarget ReadTarget(ScopeDefinitionBase? scope) => scope?.Request switch
         {
-            "Notify.All" => ConnectionTarget.Everyone,
-            "Notify.User" when scope.Argument is { } user => ConnectionTarget.Users(new[] { user }),
-            "Notify.Users" when IsList(scope.Arguments) => ConnectionTarget.Users(scope.Arguments!),
-            "Notify.Group" when scope.Argument is { } group => ConnectionTarget.Groups(new[] { group }),
-            "Notify.Groups" when IsList(scope.Arguments) => ConnectionTarget.Groups(scope.Arguments!),
-            "Notify.Client" when scope.Argument is { } client => ConnectionTarget.Clients(new[] { client }),
-            "Notify.Clients" when IsList(scope.Arguments) => ConnectionTarget.Clients(scope.Arguments!),
+            NotifierScopeDefinition.TargetAll => ConnectionTarget.Everyone,
+            NotifierScopeDefinition.TargetUser when scope.Argument is { } user => ConnectionTarget.Users(new[] { user }),
+            NotifierScopeDefinition.TargetUsers when IsList(scope.Arguments) => ConnectionTarget.Users(scope.Arguments!),
+            NotifierScopeDefinition.TargetGroup when scope.Argument is { } group => ConnectionTarget.Groups(new[] { group }),
+            NotifierScopeDefinition.TargetGroups when IsList(scope.Arguments) => ConnectionTarget.Groups(scope.Arguments!),
+            NotifierScopeDefinition.TargetClient when scope.Argument is { } client => ConnectionTarget.Clients(new[] { client }),
+            NotifierScopeDefinition.TargetClients when IsList(scope.Arguments) => ConnectionTarget.Clients(scope.Arguments!),
             _ => throw Refuse("this contract targets users, groups, clients or everyone"),
         };
 
@@ -88,7 +82,7 @@ namespace SignalR.Proximity.Hosting
             // An empty list is rather a mistake than a wish to cut everything.
             if (names.Length == 0)
                 throw Refuse("the list of contracts is empty");
-            var known = Hubs.GetContracts();
+            var known = _hubs.GetContracts();
             foreach (var name in names)
                 if (!known.Contains(name))
                     throw Refuse($"no hub of this program serves the contract '{name}'");
@@ -100,9 +94,9 @@ namespace SignalR.Proximity.Hosting
             && endpoint.Metadata.GetMetadata<IAllowAnonymous>() == null
             && (endpoint.Metadata.GetMetadata<IAuthorizeData>() != null || endpoint.Metadata.GetMetadata<AuthorizationPolicy>() != null);
 
-        protected static string KeyOf(string method, params Type[] parameters) =>
+        private static string KeyOf(string method, params Type[] parameters) =>
             MethodDescriptor.GetMethodKey(typeof(TContract).GetMethod(method, parameters)!);
 
-        protected static HubException Refuse(string reason) => new HubException($"Proximity request refused: {reason}.");
+        private static HubException Refuse(string reason) => HubExtensions.Refuse(reason);
     }
 }

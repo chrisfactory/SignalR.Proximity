@@ -4,8 +4,6 @@
     <TargetFrameworks>net11.0</TargetFrameworks>
     <nullable>enable</nullable>
     <LangVersion>latest</LangVersion>
-    <SignAssembly>False</SignAssembly>
-    <AssemblyOriginatorKeyFile>..\..\Key.snk</AssemblyOriginatorKeyFile>
 
     <PackageId>SignalR.Proximity.Core</PackageId>
     <PackageDescription>Shared types of SignalR.Proximity. Installed by SignalR.Proximity and SignalR.Proximity.Hosting; reference it alone in a project that only contains contracts.</PackageDescription>

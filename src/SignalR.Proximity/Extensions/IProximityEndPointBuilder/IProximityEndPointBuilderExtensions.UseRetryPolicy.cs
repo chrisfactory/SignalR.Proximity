@@ -5,22 +5,19 @@ using System;
 
 namespace SignalR.Proximity
 {
-    /// <summary>
-    /// Extensions for <see cref="IProximityEndPointBuilder"/> retry policy.
-    /// </summary>
     public static partial class IProximityEndPointBuilderExtensions
     {
         /// <summary>
-        /// Default retry delays in milliseconds.
+        /// The delays of the default retry policy, about ten minutes in all.
         /// </summary>
         public static readonly TimeSpan[] DEFAULT_RETRY_DELAYS_IN_MILLISECONDS = new TimeSpan[] { TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(5) };
 
 
         /// <summary>
-        /// Configures the retry policy with custom delays.
+        /// Chooses the delays before each new attempt, at the first start and after each cut. After the last one, the connection gives up.
         /// </summary>
         /// <param name="builder">The builder.</param>
-        /// <param name="reconnectDelays">The reconnect delays.</param>
+        /// <param name="reconnectDelays">The delays. None: a single attempt.</param>
         /// <returns>The builder.</returns>
         public static IProximityEndPointBuilder UseRetryPolicy(this IProximityEndPointBuilder builder, TimeSpan[] reconnectDelays)
         {
@@ -29,7 +26,7 @@ namespace SignalR.Proximity
         }
 
         /// <summary>
-        /// Configures a custom retry policy type.
+        /// Chooses when to try again with a class of the application, at the first start and after each cut.
         /// </summary>
         /// <typeparam name="TRetryPolicy">The retry policy type.</typeparam>
         /// <param name="builder">The builder.</param>

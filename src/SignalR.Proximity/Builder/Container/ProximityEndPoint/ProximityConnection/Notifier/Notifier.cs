@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 
@@ -58,22 +59,33 @@ namespace SignalR.Proximity
                 if (recording.Error != null)
                     _queue.Report(recording.Error);
                 else
-                    _queue.Post(() => SendAsync(recording.Calls));
+                    _queue.Post(() => SendAndReportAsync(recording.Calls));
             }
 
             private Task PostAndWaitAsync(ContractCall.Recording recording)
             {
                 if (recording.Error != null)
                     ExceptionDispatchInfo.Throw(recording.Error);
-                return _queue.SendAsync(() => SendAsync(recording.Calls));
+                return _queue.SendAsync(() => Task.WhenAll(Send(recording.Calls)));
             }
 
-            private async Task SendAsync(IReadOnlyList<ContractCall> calls)
+            /// <summary>Nobody awaits these calls: each one that fails is told.</summary>
+            private async Task SendAndReportAsync(IReadOnlyList<ContractCall> calls)
             {
-                // One at a time: the next call leaves once the server has processed the previous one.
-                foreach (var call in calls)
-                    await _connection.InvokeAsync("Interact", new ProximityHubRequest() { Argument = call.Key, Scope = _scope }, call.Arguments).ConfigureAwait(false);
+                foreach (var sent in Send(calls))
+                    try
+                    {
+                        await sent.ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        _queue.Report(ex);
+                    }
             }
+
+            // Together, in their order: see SendQueue.
+            private Task[] Send(IReadOnlyList<ContractCall> calls) =>
+                [.. calls.Select(call => _connection.InvokeAsync("Interact", new ProximityHubRequest() { Argument = call.Key, Scope = _scope }, call.Arguments))];
         }
     }
 }

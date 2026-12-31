@@ -53,7 +53,7 @@ namespace SignalR.Proximity.Hosting
             if (!_isHub && message is InvocationMessage { Headers: { } headers } received && headers.TryGetValue(ConnectionHeader, out var connection))
             {
                 headers.TryGetValue(UserHeader, out var user);
-                // MethodDescriptor takes it back before calling the contract.
+                // The client takes it back before calling the contract.
                 message = new InvocationMessage(received.InvocationId, received.Target, received.Arguments.Append(new ProximitySender(connection, user)).ToArray());
             }
             return true;

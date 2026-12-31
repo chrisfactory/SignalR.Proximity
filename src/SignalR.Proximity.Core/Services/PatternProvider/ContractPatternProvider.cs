@@ -4,7 +4,7 @@ using System;
 namespace SignalR.Proximity
 {
     /// <summary>
-    /// Represents the provider of Hub Url Pattern.
+    /// The default path of a hub: the name of its contract, in lower case, with what <see cref="ProximityConfigurationCore"/> adds.
     /// </summary>
     public class ContractPatternProvider : IPatternProvider
     {
@@ -13,8 +13,8 @@ namespace SignalR.Proximity
         /// <summary>
         /// Initializes a new instance of the <see cref="ContractPatternProvider"/> class.
         /// </summary>
-        /// <param name="configOptions">Options configuration</param>
-        /// <param name="contractDescriptor">Contract Descriptor</param>
+        /// <param name="configOptions">The settings of the path.</param>
+        /// <param name="contractDescriptor">The contract.</param>
         public ContractPatternProvider(
             IOptions<ProximityConfigurationCore> configOptions,
             IContractDescriptor contractDescriptor)

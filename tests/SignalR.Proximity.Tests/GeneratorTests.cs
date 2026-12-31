@@ -211,15 +211,25 @@ public class GeneratorTests
     [InlineData("Action P")]
     [InlineData("KeyValuePair<string, int> P")]
     [InlineData("List<Dictionary<string, Type>> P")]
-    [InlineData("[property: System.Text.Json.Serialization.JsonConverter(typeof(object))] int P")]
     [InlineData("Shape P")]
-    [InlineData("Own P")]
+    [InlineData("Snake P")]
+    [InlineData("[property: System.Text.Json.Serialization.JsonNamingPolicy(System.Text.Json.Serialization.JsonKnownNamingPolicy.KebabCaseLower)] int P")]
+    [InlineData("[property: OwnNames] int P")]
+    [InlineData("Named P")]
+    [InlineData("Ignored P")]
+    [InlineData("Pet P")]
     public void A_type_without_translation_fails_the_build(string property)
     {
         var run = GeneratorRun.Of($$"""
             [System.Text.Json.Serialization.JsonDerivedType(typeof(Circle), "circle")] public class Shape { }
             public class Circle : Shape { }
-            [System.Text.Json.Serialization.JsonConverter(typeof(object))] public enum Own { A }
+            [System.Text.Json.Serialization.JsonNamingPolicy(System.Text.Json.Serialization.JsonKnownNamingPolicy.SnakeCaseLower)] public class Snake { public int FirstName { get; set; } }
+            public class OwnNamesAttribute() : System.Text.Json.Serialization.JsonNamingPolicyAttribute(System.Text.Json.Serialization.JsonKnownNamingPolicy.SnakeCaseLower);
+            [OwnNames] public class Named { public int FirstName { get; set; } }
+            // System.Text.Json throws: only a condition makes sense on a type.
+            [System.Text.Json.Serialization.JsonIgnore] public class Ignored { public int FirstName { get; set; } }
+            // What the compiler makes of "union Pet(...)".
+            [System.Runtime.CompilerServices.Union] public struct Pet { public object? Value => null; }
             public record Dto({{property}});
             [TypeScript] public interface IContract { void Call(Dto dto); }
             """);
@@ -227,6 +237,52 @@ public class GeneratorTests
         Assert.Equal("PRXGEN003", Assert.Single(run.Problems).Id);
         Assert.Equal(DiagnosticSeverity.Error, run.Problems[0].Severity);
         Assert.Empty(run.TypeScript);
+    }
+
+    [Theory]
+    [InlineData("[property: System.Text.Json.Serialization.JsonConverter(typeof(object))] int P", "p: unknown;")]
+    [InlineData("[property: AsText] int P", "p: unknown;")]
+    [InlineData("OwnEnum P", "p: unknown;")]
+    [InlineData("OwnType? P", "p: unknown;")]
+    [InlineData("List<OwnType> P", "p: unknown[];")]
+    public void A_form_chosen_by_a_converter_is_unknown(string property, string expected)
+    {
+        var run = GeneratorRun.Of($$"""
+            [System.Text.Json.Serialization.JsonConverter(typeof(object))] public enum OwnEnum { A }
+            [System.Text.Json.Serialization.JsonConverter(typeof(object))] public struct OwnType { }
+            public class AsTextAttribute : System.Text.Json.Serialization.JsonConverterAttribute { public override System.Text.Json.Serialization.JsonConverter? CreateConverter(Type type) => null; }
+            public record Dto({{property}});
+            [TypeScript] public interface IContract { void Call(Dto dto); }
+            """);
+
+        Assert.Empty(run.Problems);
+        Assert.Contains(expected, run.TypeScript);
+    }
+
+    [Fact]
+    public void What_a_type_does_not_write_when_null_is_optional()
+    {
+        const string Ignore = "[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]";
+        var run = GeneratorRun.Of($$"""
+            {{Ignore}} public class First { public string? A { get; set; } }
+            public class Second : First { public string? B { get; set; } }
+            [TypeScript] public interface IContract { void Call(First first, Second second); }
+            """);
+        string Written(string type) => System.Text.Json.JsonSerializer.Serialize(Activator.CreateInstance(run.Assembly!.GetType(type)!), System.Text.Json.JsonSerializerOptions.Web);
+
+        Assert.Contains("interface First {\n    a?: string | null;\n}", run.TypeScript);
+        Assert.Equal("{}", Written("First"));
+        // The attribute only counts on the type that is written.
+        Assert.Contains("    a: string | null;\n", run.TypeScript);
+        Assert.Contains("\"a\":null", Written("Second"));
+    }
+
+    [Fact]
+    public void The_name_of_a_contract_that_starts_with_a_digit_is_valid()
+    {
+        var run = GeneratorRun.Of("[TypeScript] public interface I3DView { void Turn(int degrees); }");
+
+        Assert.Contains("export const i3DView: ProximityContract<I3DView>", run.TypeScript);
     }
 
     [Fact]

@@ -10,7 +10,7 @@
             "request": "launch",
             "preLaunchTask": "build",
             // If you have changed target frameworks, make sure to update the program path.
-            "program": "${workspaceFolder}/sample/Samples.Host/bin/Debug/net6.0/Samples.Host.dll",
+            "program": "${workspaceFolder}/sample/Samples.Host/bin/Debug/net11.0/Samples.Host.dll",
             "args": [],
             "cwd": "${workspaceFolder}/sample/Samples.Host",
             "stopAtEntry": false,

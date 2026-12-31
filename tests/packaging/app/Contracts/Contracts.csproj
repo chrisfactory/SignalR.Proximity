@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="SignalR.Proximity.Core" Version="$(ProximityVersion)" />
+    <PackageReference Include="SignalR.Proximity.TS.ContractGenerator" Version="$(ProximityVersion)" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

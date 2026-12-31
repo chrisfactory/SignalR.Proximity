@@ -13,8 +13,6 @@ namespace SignalR.Proximity.Hosting
 
         public IReadOnlyCollection<string>? ConnectionIds { get; private init; }
 
-        public string? Session { get; init; }
-
         public static ConnectionTarget Users(IReadOnlyCollection<string> names) => new ConnectionTarget { UserNames = names };
 
         public static ConnectionTarget Groups(IReadOnlyCollection<string> names) => new ConnectionTarget { GroupNames = names };

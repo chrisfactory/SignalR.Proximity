@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace SignalR.Proximity
 {
     /// <summary>
-    /// Represents a base type to define a SignalR notification scope.
+    /// Whom a request is about, or which groups it joins or quits. It is what travels to the hub.
     /// </summary>
     public class ScopeDefinitionBase
     {
@@ -16,9 +16,9 @@ namespace SignalR.Proximity
         /// <summary>
         /// Initializes a new instance of the <see cref="ScopeDefinitionBase"/>.
         /// </summary>
-        /// <param name="request" cref="Request"/>
-        /// <param name="arguments" cref="Arguments"/>
-        /// <param name="argument" cref="Argument"/>
+        /// <param name="request">What is asked, such as <c>Notify.Group</c>.</param>
+        /// <param name="arguments">Its names, when it takes several.</param>
+        /// <param name="argument">Its name, when it takes one.</param>
         protected ScopeDefinitionBase(string request, IReadOnlyList<string>? arguments, string? argument)
         {
             Request = request;
@@ -27,19 +27,19 @@ namespace SignalR.Proximity
         }
 
         /// <summary>
-        /// Represents the target query.
+        /// What is asked, such as <c>Notify.Group</c>.
         /// </summary>
         [JsonPropertyName("Request")]
         public string? Request { get; set; }
 
         /// <summary>
-        /// Represents the query arguments.
+        /// The names of the users, groups or connections, when it takes several.
         /// </summary>
         [JsonPropertyName("Arguments")]
         public IReadOnlyList<string>? Arguments { get; set; }
 
         /// <summary>
-        /// Represents the query argument.
+        /// The name of the user, group or connection, when it takes one.
         /// </summary>
         [JsonPropertyName("Argument")]
         public string? Argument { get; set; }

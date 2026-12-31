@@ -38,7 +38,7 @@ namespace SignalR.Proximity.Hosting
         {
             // Those who monitor and manage are neither shown nor cut.
             if (context.Hub is IProximityHub hub and not IAboutConnectionsHub)
-                await _registry.OpenedAsync(context.Context, hub.Contract, _hubs.ReadSession);
+                await _registry.OpenedAsync(context.Context, hub.Contract);
             try
             {
                 await next(context);

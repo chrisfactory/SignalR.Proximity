@@ -2,13 +2,10 @@
 using System;
 namespace SignalR.Proximity
 {
-    /// <summary>
-    /// Extensions for <see cref="IProximityEndPointBuilder"/> URL configuration.
-    /// </summary>
     public static partial class IProximityEndPointBuilderExtensions
     {
         /// <summary>
-        /// Sets the base URL.
+        /// Sets the address of the server. Its path is ignored: <see cref="UsePatternBase"/> gives a prefix to the hubs.
         /// </summary>
         /// <param name="builder">The builder.</param>
         /// <param name="uriString">The URI string.</param>
@@ -20,7 +17,7 @@ namespace SignalR.Proximity
             return builder;
         }
         /// <summary>
-        /// Sets the base URL.
+        /// Sets the address of the server. Its path is ignored: <see cref="UsePatternBase"/> gives a prefix to the hubs.
         /// </summary>
         /// <param name="builder">The builder.</param>
         /// <param name="uri">The URI.</param>

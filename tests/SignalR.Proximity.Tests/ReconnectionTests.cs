@@ -67,6 +67,42 @@ public class ReconnectionTests
     }
 
     [Fact]
+    public async Task Many_clients_cut_together_again_and_again_all_come_back_once()
+    {
+        await using var server = await StartAsync();
+        var sender = await server.ConnectAsync<ITestContract>("staff");
+        var clients = await Task.WhenAll(Enumerable.Range(0, 100).Select(_ => ConnectAsync(server)));
+        var ready = new int[clients.Length];
+        await Task.WhenAll(clients.Select(async (c, i) =>
+        {
+            await c.Connection.Client.JoinGroupsAsync("g");
+            c.Connection.OnConnected(() => { Interlocked.Increment(ref ready[i]); });
+        }));
+        using var stop = new CancellationTokenSource();
+        // The server is busy sending to them meanwhile.
+        var chatter = Task.Run(async () =>
+        {
+            for (; !stop.IsCancellationRequested; await Task.Delay(5))
+                await sender.Notifier.ToGroups("g").NotifyAndWaitAsync(t => t.Text("busy"));
+        });
+
+        for (var cuts = 1; cuts <= 5; cuts++)
+        {
+            await Task.WhenAll(clients.Select(c => CutAsync(c.Connection)));
+            await Eventually.TrueAsync(() => ready.All(r => r == cuts), "Some clients did not come back.");
+        }
+        stop.Cancel();
+        await chatter;
+        await sender.Notifier.ToGroups("g").NotifyAndWaitAsync(t => t.Text("last"));
+
+        await Eventually.TrueAsync(() => clients.All(c => c.Receiver.Received.Contains("last")));
+        await Task.Delay(Eventually.Quiet);
+        Assert.All(clients, c => Assert.Single(c.Receiver.Received, "last"));
+        Assert.All(clients, c => Assert.Equal(HubConnectionState.Connected, c.Connection.State));
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public async Task A_group_now_refused_goes_to_the_logger_and_the_others_are_joined()
     {
         await using var server = await StartAsync();
@@ -110,6 +146,32 @@ public class ReconnectionTests
         await Task.Delay(Eventually.Quiet);
         Assert.DoesNotContain("left", receiver.Received);
         Assert.DoesNotContain("never", receiver.Received);
+    }
+
+    [Fact]
+    public async Task A_cut_is_told_even_when_SignalR_tells_it_after_the_connection_is_back()
+    {
+        await using var server = await StartAsync();
+        var connection = await server.ConnectAsync<ITestContract>(configure: b => b.UseRetryPolicy([TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero])
+            .ConfigureHubConnectionBuilder(h => h.Services.AddSingleton(services =>
+            {
+                var late = ActivatorUtilities.CreateInstance<HubConnection>(services);
+                late.Reconnecting += _ => { Thread.Sleep(500); return Task.CompletedTask; }; // before ours: a busy computer does the same
+                return late;
+            })));
+        await connection.Client.JoinGroupsAsync("g");
+        var told = new ConcurrentQueue<string>();
+        connection.OnStateChanged(state => told.Enqueue(state.ToString()));
+        connection.OnConnected(() => told.Enqueue("ready"));
+
+        for (var cuts = 1; cuts <= 2; cuts++)
+        {
+            await CutAsync(connection);
+            await Eventually.TrueAsync(() => told.Count(t => t == "ready") == cuts);
+        }
+        await Task.Delay(600);
+
+        Assert.Equal(["Reconnecting", "Connected", "ready", "Reconnecting", "Connected", "ready"], told);
     }
 
     [Fact]

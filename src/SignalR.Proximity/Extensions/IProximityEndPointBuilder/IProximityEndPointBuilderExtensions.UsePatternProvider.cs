@@ -4,13 +4,10 @@ using System;
 
 namespace SignalR.Proximity
 {
-    /// <summary>
-    /// Extensions for <see cref="IProximityEndPointBuilder"/> pattern provider configuration.
-    /// </summary>
     public static partial class IProximityEndPointBuilderExtensions
     {
         /// <summary>
-        /// Uses a custom pattern provider type.
+        /// Chooses the path of the hubs with a class of the application. The server must choose the same one.
         /// </summary>
         /// <typeparam name="TPatternProvider">The pattern provider type.</typeparam>
         /// <param name="builder">The builder.</param>
@@ -22,10 +19,10 @@ namespace SignalR.Proximity
             return builder;
         }
         /// <summary>
-        /// Uses a custom pattern provider action.
+        /// Chooses the path of the hubs with a function. The server must choose the same one.
         /// </summary>
         /// <param name="builder">The builder.</param>
-        /// <param name="actionPattern">The action to generate the pattern.</param>
+        /// <param name="actionPattern">Gives the path from the settings and the contract.</param>
         /// <returns>The builder.</returns>
         public static IProximityEndPointBuilder UsePatternProvider(this IProximityEndPointBuilder builder, Func<ProximityConfigurationCore, IContractDescriptor, string> actionPattern)
         {

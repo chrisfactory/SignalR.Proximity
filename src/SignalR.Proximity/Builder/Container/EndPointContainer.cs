@@ -9,7 +9,8 @@ namespace SignalR.Proximity
         public EndPointContainer(IEnumerable<ContainerKeyValue> containers)
         {
             foreach (var builderKV in containers)
-                _endPoints.Add(builderKV.Key, builderKV.Value);
+                if (!_endPoints.TryAdd(builderKV.Key, builderKV.Value))
+                    throw new InvalidOperationException($"Several end points are named '{builderKV.Key}': give each its own name.");
         }
         public Lazy<IProximityEndPoint>? Get(string name)
         {

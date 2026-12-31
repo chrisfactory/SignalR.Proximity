@@ -104,11 +104,18 @@ public class PermissionTests
     [InlineData(HttpTransportType.LongPolling)]
     public async Task Rules_apply_on_every_transport(HttpTransportType transport)
     {
-        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.UseGroupPolicy(r => r.Group == "open")));
+        HttpTransportType? used = null;
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.ReceiveOnly().UseGroupPolicy(r =>
+        {
+            used = r.Connection.Features.Get<Microsoft.AspNetCore.Http.Connections.Features.IHttpTransportFeature>()?.TransportType;
+            return r.Group == "open";
+        })));
         var client = await server.ConnectAsync<ITestContract>(configure: b => b.ConfigureHttpConnection(o => o.Transports = transport));
 
         await client.Client.JoinGroupsAsync("open");
         await Assert.ThrowsAsync<HubException>(() => client.Client.JoinGroupsAsync("closed"));
+        await Assert.ThrowsAsync<HubException>(() => client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("no")));
+        Assert.Equal(transport, used);
     }
 
     [Fact]

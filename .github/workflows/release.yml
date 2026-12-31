@@ -16,6 +16,8 @@ permissions:
 
 env:
   VERSION: ${{ github.event.release.tag_name || inputs.version }}
+  # A pre-release, such as 11.0.0-rc.1, is only installed by whoever asks for it: npm install @signalr-proximity/client@next.
+  NPM_TAG: ${{ contains(github.event.release.tag_name || inputs.version, '-') && 'next' || 'latest' }}
 
 jobs:
   test:
@@ -27,11 +29,6 @@ jobs:
     runs-on: windows-latest
 
     steps:
-
-    # It becomes a part of commands and of file names.
-    - name: Check the version
-      shell: bash
-      run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]'
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -47,36 +44,22 @@ jobs:
       with:
         node-version: '24.x'
 
-    - name: Create NuGet Packages
+    # Also checks the version, which becomes a part of commands and of file names.
+    - name: Create the packages
       shell: bash
-      run: |
-        dotnet pack -c Release \
-          -p:ContinuousIntegrationBuild=true \
-          "-p:Version=$VERSION" \
-          "-p:PackageReleaseNotes=See https://github.com/chrisfactory/SignalR.Proximity/releases/tag/$VERSION"
-      working-directory: ./src
+      run: ./tests/packaging/pack.sh "$VERSION"
 
-    - name: Create NPM Package
-      shell: bash # stops at the first error
-      working-directory: ./src/SignalR.Proximity.TS
-      run: |
-        npm ci --ignore-scripts
-        npm version "$VERSION" --no-git-tag-version --allow-same-version
-        npm run build
-        mkdir ../../packages
-        npm pack --pack-destination ../../packages
-
-    - name: Gather the packages
-      shell: bash
-      run: |
-        cp src/*/bin/Release/*."$VERSION".symbols.nupkg packages
-        ls -l packages
-
+    # Before they are used: the tools that this downloads must not be able to change what will be published.
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: packages
         path: packages
         if-no-files-found: error
+
+    # Their content, that they are optimized, and that empty projects can use them. Otherwise nothing is published.
+    - name: Check the packages and use them
+      shell: bash
+      run: dotnet run tests/packaging/Check.cs -- packages "$VERSION"
 
   # Has the right to publish: it only sends the packages, and builds nothing.
   publish:
@@ -143,7 +126,7 @@ jobs:
         dotnet nuget push "packages/*.nupkg" --source "$RUNNER_TEMP/feed"
         ls "$RUNNER_TEMP/feed"
         [ "$(find "$RUNNER_TEMP/feed" -name '*.nupkg' | wc -l)" = 5 ]
-        npm publish ./packages/*.tgz --access public --ignore-scripts --dry-run
+        npm publish ./packages/*.tgz --access public --ignore-scripts --tag "$NPM_TAG" --dry-run
 
     - name: Publish NuGet Packages
       if: github.event_name == 'release'
@@ -153,4 +136,5 @@ jobs:
 
     - name: Publish NPM Package
       if: github.event_name == 'release'
-      run: npm publish ./packages/*.tgz --access public --ignore-scripts
+      shell: bash
+      run: npm publish ./packages/*.tgz --access public --ignore-scripts --tag "$NPM_TAG"

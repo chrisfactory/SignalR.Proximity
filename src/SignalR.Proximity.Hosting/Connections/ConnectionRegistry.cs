@@ -21,11 +21,11 @@ namespace SignalR.Proximity.Hosting
         }
 
         /// <summary>Ends once the connection is known or, when it was cut while it was being opened, once it receives nothing more.</summary>
-        public Task OpenedAsync(HubCallerContext context, string contract, Func<HubCallerContext, string?>? readSession)
+        public Task OpenedAsync(HubCallerContext context, string contract)
         {
             if (context.Features.Get<LocalParticipant>() != null)
                 return Task.CompletedTask;
-            ClientConnection? connection = new ClientConnection(context, contract, readSession);
+            ClientConnection? connection = new ClientConnection(context, contract);
             lock (_lock)
             {
                 if (!_connections.TryAdd(context.ConnectionId, connection))
@@ -106,7 +106,6 @@ namespace SignalR.Proximity.Hosting
             var names = contracts?.ToHashSet(StringComparer.OrdinalIgnoreCase);
             return _connections.Values.Where(c =>
                 names?.Contains(c.Contract) != false
-                && (target.Session == null || target.Session == c.Session)
                 && target.ConnectionIds?.Contains(c.Id) != false
                 && (users == null || c.User != null && users.Contains(c.User))
                 && (groups == null || c.Groups.Overlaps(groups))).ToArray();

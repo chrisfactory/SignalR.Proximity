@@ -69,7 +69,7 @@ namespace SignalR.Proximity
         /// Starts the connection, and waits until the server can reach it. An attempt that fails, or that the server leaves without answer, is followed by the next one of the retry policy.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>True if connected successfully, false otherwise: the retry policy has given up, the server refuses and KeepConnected is chosen, or StopAsync has ended the attempts.</returns>
+        /// <returns>True if connected successfully, false otherwise: the retry policy has given up, the server refuses and KeepConnected is chosen, StopAsync has ended the attempts, or the token is cancelled.</returns>
         Task<bool> StartAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
