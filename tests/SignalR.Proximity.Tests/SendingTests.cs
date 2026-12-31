@@ -320,7 +320,7 @@ public class SendingTests
             request.Argument?.Contains("Void Text(") == true ? throw new HubException("rude") : base.Interact(request, args);
     }
 
-    private sealed class AllLogs : ILoggerProvider, ILogger
+    internal sealed class AllLogs : ILoggerProvider, ILogger
     {
         public ConcurrentQueue<string> Problems { get; } = new();
         public ILogger CreateLogger(string categoryName) => this;
