@@ -247,24 +247,22 @@ namespace SignalR.Proximity
         /// <summary>Waits until the server can reach the connection, then joins its groups again.</summary>
         private async Task ReachAsync(string? id, bool joinAgain, CancellationToken cancellationToken)
         {
-            // A local connection has no time limit, since a debugger may hold the program: it does not wait.
+            // The time SignalR leaves to a server that says nothing: this one may say that it is alive, and never answer.
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            // None for a local connection, since a debugger may hold the program.
             if (!_isLocal)
-            {
-                // The time SignalR leaves to a server that says nothing: this one may say that it is alive, and never answer.
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 limit.CancelAfter(_connection.ServerTimeout < LongestWait ? _connection.ServerTimeout : LongestWait);
-                try
-                {
-                    await _groups.AskNothingAsync(limit.Token).ConfigureAwait(false);
-                }
-                catch (HubException) when (IsOpen(id))
-                {
-                    // A hub that refuses the call has answered too.
-                }
-                catch (OperationCanceledException ex) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-                {
-                    throw new TimeoutException($"The server accepted the connection, but did not answer within {_connection.ServerTimeout}.", ex);
-                }
+            try
+            {
+                await _groups.AskNothingAsync(limit.Token).ConfigureAwait(false);
+            }
+            catch (HubException) when (IsOpen(id))
+            {
+                // A hub that refuses the call has answered too.
+            }
+            catch (OperationCanceledException ex) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException($"The server accepted the connection, but did not answer within {_connection.ServerTimeout}.", ex);
             }
             if (joinAgain)
                 await _groups.JoinAgainAsync(cancellationToken).ConfigureAwait(false);

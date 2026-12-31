@@ -126,7 +126,7 @@ Subscribe before `StartAsync`. `cnx.State` gives the current state.
 
 Ready means that the server can reach the connection: what it sends from then on arrives. `StartAsync`, the state `Connected` and `OnConnected` all wait for this moment. A server that is absent, falls meanwhile or does not answer within the `ServerTimeout` of SignalR (30 seconds) is a failed attempt: the retry policy chooses the next one.
 
-The callbacks run in the background: go through the `Dispatcher` to touch a WPF window. Their errors go to the logger. A local connection, which is never cut, does not wait for this answer and calls `OnConnected` once.
+The callbacks run in the background: go through the `Dispatcher` to touch a WPF window. Their errors go to the logger. A local connection waits for this moment too, without time limit. It is never cut, and calls `OnConnected` once.
 
 ### When the server is absent, or refuses
 By default, the .NET client gives up on an absent server after about ten minutes; [the TypeScript one](https://github.com/chrisfactory/SignalR.Proximity/tree/master/src/SignalR.Proximity.TS#settings) has its own delays. For an application that stays open, choose to keep trying:

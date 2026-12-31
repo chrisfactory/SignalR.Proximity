@@ -101,6 +101,24 @@ public class SendingTests
         Assert.Equal(id, connection.ConnectionId);
     }
 
+    [Theory]
+    [InlineData(HubLocation.Local)]
+    [InlineData(HubLocation.Remote)]
+    public async Task A_connection_that_has_just_started_misses_nothing(HubLocation location)
+    {
+        // The hub takes its time to be able to reach each connection.
+        var busy = new BusyHub { Delay = TimeSpan.FromMilliseconds(100) };
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(), busy.AddTo, location);
+        var sender = await server.ConnectAsync<ITestContract>();
+        var ada = await server.ConnectAsync<ITestContract>("ada");
+        var receiver = new TextReceiver();
+        ada.Client.Attach(receiver);
+
+        await sender.Notifier.ToUsers("ada").NotifyAndWaitAsync(t => t.Text("first"));
+
+        await Eventually.TrueAsync(() => receiver.Received.Length == 1);
+    }
+
     [Fact]
     public async Task The_other_options_of_the_hub_still_apply_to_local_connections()
     {
