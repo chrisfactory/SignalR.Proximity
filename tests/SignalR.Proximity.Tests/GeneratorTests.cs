@@ -214,6 +214,9 @@ public class GeneratorTests
     [InlineData("Shape P")]
     [InlineData("Snake P")]
     [InlineData("[property: System.Text.Json.Serialization.JsonNamingPolicy(System.Text.Json.Serialization.JsonKnownNamingPolicy.KebabCaseLower)] int P")]
+    [InlineData("[property: OwnNames] int P")]
+    [InlineData("Named P")]
+    [InlineData("Ignored P")]
     [InlineData("Pet P")]
     public void A_type_without_translation_fails_the_build(string property)
     {
@@ -221,6 +224,10 @@ public class GeneratorTests
             [System.Text.Json.Serialization.JsonDerivedType(typeof(Circle), "circle")] public class Shape { }
             public class Circle : Shape { }
             [System.Text.Json.Serialization.JsonNamingPolicy(System.Text.Json.Serialization.JsonKnownNamingPolicy.SnakeCaseLower)] public class Snake { public int FirstName { get; set; } }
+            public class OwnNamesAttribute() : System.Text.Json.Serialization.JsonNamingPolicyAttribute(System.Text.Json.Serialization.JsonKnownNamingPolicy.SnakeCaseLower);
+            [OwnNames] public class Named { public int FirstName { get; set; } }
+            // System.Text.Json throws: only a condition makes sense on a type.
+            [System.Text.Json.Serialization.JsonIgnore] public class Ignored { public int FirstName { get; set; } }
             // What the compiler makes of "union Pet(...)".
             [System.Runtime.CompilerServices.Union] public struct Pet { public object? Value => null; }
             public record Dto({{property}});
@@ -234,6 +241,7 @@ public class GeneratorTests
 
     [Theory]
     [InlineData("[property: System.Text.Json.Serialization.JsonConverter(typeof(object))] int P", "p: unknown;")]
+    [InlineData("[property: AsText] int P", "p: unknown;")]
     [InlineData("OwnEnum P", "p: unknown;")]
     [InlineData("OwnType? P", "p: unknown;")]
     [InlineData("List<OwnType> P", "p: unknown[];")]
@@ -242,6 +250,7 @@ public class GeneratorTests
         var run = GeneratorRun.Of($$"""
             [System.Text.Json.Serialization.JsonConverter(typeof(object))] public enum OwnEnum { A }
             [System.Text.Json.Serialization.JsonConverter(typeof(object))] public struct OwnType { }
+            public class AsTextAttribute : System.Text.Json.Serialization.JsonConverterAttribute { public override System.Text.Json.Serialization.JsonConverter? CreateConverter(Type type) => null; }
             public record Dto({{property}});
             [TypeScript] public interface IContract { void Call(Dto dto); }
             """);

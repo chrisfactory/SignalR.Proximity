@@ -121,7 +121,7 @@ try
     var page = Path.Combine(work, "page");
     await Task.WhenAll(
         RunAsync("dotnet", $"build App.slnx -c Release -warnaserror -v q -nologo -nodeReuse:false -p:ProximityVersion={version}", work),
-        NpmAsync($"install --no-audit --no-fund \"{Path.Combine(packages, npmPackage)}\" @microsoft/signalr@11 typescript@5.9 @types/node@22", page));
+        NpmAsync($"install --ignore-scripts --no-audit --no-fund \"{Path.Combine(packages, npmPackage)}\" @microsoft/signalr@11 typescript@5.9 @types/node@22", page));
     if (!File.Exists(Path.Combine(page, "IChat.ts"))) throw new Exception("The generator did not write the TypeScript contract.");
     await RunAsync("node", "node_modules/typescript/bin/tsc --strict --module nodenext --target es2022 --types node page.ts", page);
 

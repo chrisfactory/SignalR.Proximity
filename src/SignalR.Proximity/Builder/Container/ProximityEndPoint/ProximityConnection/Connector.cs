@@ -226,7 +226,7 @@ namespace SignalR.Proximity
                     context.PreviousRetryCount++;
                     if (delay == null)
                     {
-                        if (attempts.IsStart && !_retries.ToldRefused)
+                        if (attempts.IsStart && !_retries.Told(context.RetryReason))
                             _status.Report("The connection of {0} could not start.", context.RetryReason!);
                         break;
                     }

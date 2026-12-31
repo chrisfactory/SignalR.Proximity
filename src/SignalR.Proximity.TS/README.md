@@ -51,6 +51,8 @@ cnx.notifier.toAll().Changed(id);                  // NotifyAsync in .NET: the e
 endPoint.withLogger(error => report(error));       // a function, for these errors
 endPoint.withLogger(logger);                       // an ILogger of @microsoft/signalr: also receives what SignalR writes
 ```
+No more than 10,000 sends can wait for their turn: the next ones fail, `joinGroups` and `quitGroups` included.
+
 What the connection has to say goes there too: an error of a method that you attach or of a callback, a refusal after a cut. Each message names the contract.
 
 ## Groups

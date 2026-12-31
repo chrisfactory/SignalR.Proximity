@@ -12,8 +12,11 @@ export declare class SendQueue {
     private _done;
     /** Adds an item, and returns its result. */
     send(item: () => Promise<void>): Promise<void>;
-    /** Adds an item that starts once the previous ones are over, and ends before the next ones start. */
-    sendAlone(item: () => Promise<void>): Promise<void>;
+    /**
+     * Adds an item that starts once the previous ones are over, and ends before the next ones start.
+     * @param always Even when the queue is full: for what the connection itself needs.
+     */
+    sendAlone(item: () => Promise<void>, always?: boolean): Promise<void>;
     /** Waits for everything added so far to be sent, and gives up once nothing has moved for a while. */
     flush(patience: number): Promise<void>;
     private _isFull;

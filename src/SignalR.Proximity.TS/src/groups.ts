@@ -42,7 +42,7 @@ export class JoinedGroups {
                         this._link.report(`The connection of ${this._link.contract} is back, but could not join the group '${name}' again.`, error);
                 }
             }));
-        });
+        }, true);
     }
 
     /** For a connection that starts anew: the application joins its groups itself. */

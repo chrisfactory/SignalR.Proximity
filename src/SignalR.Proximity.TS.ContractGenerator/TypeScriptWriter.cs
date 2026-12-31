@@ -250,6 +250,8 @@ namespace SignalR.Proximity.TS.ContractGenerator
             foreach (var attribute in new[] { "JsonPolymorphicAttribute", "JsonDerivedTypeAttribute", "JsonNumberHandlingAttribute", "JsonNamingPolicyAttribute" })
                 if (JsonAttribute(type, attribute) != null)
                     _problems.AddType(type, $"{attribute} is not supported");
+            if (JsonAttribute(type, "JsonIgnoreAttribute") is { } ignored && ConditionOf(ignored) == Always)
+                _problems.AddType(type, "JsonIgnore needs a condition on a type");
 
             var text = new StringBuilder($"export interface {name} {{\n");
             foreach (var member in JsonMembers(type))
@@ -284,11 +286,11 @@ namespace SignalR.Proximity.TS.ContractGenerator
         private static int IgnoreCondition(ISymbol member, INamedTypeSymbol type)
         {
             var attribute = JsonAttribute(member, "JsonIgnoreAttribute") ?? JsonAttribute(type, "JsonIgnoreAttribute");
-            if (attribute == null)
-                return Never;
-            var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value.Value;
-            return condition is int value ? value : Always;
+            return attribute == null ? Never : ConditionOf(attribute);
         }
+
+        private static int ConditionOf(AttributeData ignore) =>
+            ignore.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value.Value is int value ? value : Always;
 
         /// <summary>The members that System.Text.Json writes, inherited ones included.</summary>
         private static IEnumerable<ISymbol> JsonMembers(INamedTypeSymbol type)
@@ -320,8 +322,14 @@ namespace SignalR.Proximity.TS.ContractGenerator
             return result;
         }
 
-        private static AttributeData? JsonAttribute(ISymbol symbol, string name) =>
-            symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == name && a.AttributeClass.ContainingNamespace.ToDisplayString() == JsonNamespace);
+        /// <summary>Or an attribute that derives from it, which System.Text.Json treats alike.</summary>
+        private static AttributeData? JsonAttribute(ISymbol symbol, string name) => symbol.GetAttributes().FirstOrDefault(a =>
+        {
+            for (var type = a.AttributeClass; type != null; type = type.BaseType)
+                if (type.Name == name && type.ContainingNamespace.ToDisplayString() == JsonNamespace)
+                    return true;
+            return false;
+        });
 
         private static bool IsIdentifier(string name) =>
             name.Length > 0 && !char.IsDigit(name[0]) && name.All(c => char.IsLetterOrDigit(c) || c == '_' || c == '$');

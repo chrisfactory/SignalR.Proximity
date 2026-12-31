@@ -17,9 +17,12 @@ export class SendQueue {
         return this._isFull() ?? this._add(item, false);
     }
 
-    /** Adds an item that starts once the previous ones are over, and ends before the next ones start. */
-    sendAlone(item: () => Promise<void>): Promise<void> {
-        return this._isFull() ?? this._add(item, true);
+    /**
+     * Adds an item that starts once the previous ones are over, and ends before the next ones start.
+     * @param always Even when the queue is full: for what the connection itself needs.
+     */
+    sendAlone(item: () => Promise<void>, always = false): Promise<void> {
+        return (always ? undefined : this._isFull()) ?? this._add(item, true);
     }
 
     /** Waits for everything added so far to be sent, and gives up once nothing has moved for a while. */

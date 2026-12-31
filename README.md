@@ -101,7 +101,7 @@ await cnx.StartAsync(config => config.Notifier.SetLogger(error => { /* in the ba
 ```
 Without any logger, they go to `System.Diagnostics.Trace`. `StopAsync` first sends what is left, until its cancellation token, or until nothing has left for five seconds; a program that ends without it loses it. No more than 10,000 notifications can wait: the next ones are errors for `NotifyAsync`, while `NotifyAndWaitAsync` waits for its turn.
 
-Messages follow each other without waiting for the answer of the server, up to 100 at a time. Two options of SignalR on the server matter here: raising `MaximumParallelInvocationsPerClient` loses the order, and `MaximumReceiveMessageSize`, 32 KB by default, cuts a remote client that sends a larger message. Local connections have no such limit.
+Messages follow each other without waiting for the answer of the server, up to 100 notifications at a time. When the server refuses one call of an action, the others are sent all the same. Two options of SignalR on the server matter here: raising `MaximumParallelInvocationsPerClient` loses the order, and `MaximumReceiveMessageSize`, 32 KB by default, cuts a remote client that sends a larger message. Local connections have no such limit.
 
 ## Receiving
 ```csharp

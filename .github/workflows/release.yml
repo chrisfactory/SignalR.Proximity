@@ -49,16 +49,17 @@ jobs:
       shell: bash
       run: ./tests/packaging/pack.sh "$VERSION"
 
-    # Their content, that they are optimized, and that empty projects can use them. Otherwise nothing goes further.
-    - name: Check the packages and use them
-      shell: bash
-      run: dotnet run tests/packaging/Check.cs -- packages "$VERSION"
-
+    # Before they are used: the tools that this downloads must not be able to change what will be published.
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: packages
         path: packages
         if-no-files-found: error
+
+    # Their content, that they are optimized, and that empty projects can use them. Otherwise nothing is published.
+    - name: Check the packages and use them
+      shell: bash
+      run: dotnet run tests/packaging/Check.cs -- packages "$VERSION"
 
   # Has the right to publish: it only sends the packages, and builds nothing.
   publish:

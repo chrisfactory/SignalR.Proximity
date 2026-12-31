@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
@@ -206,6 +208,90 @@ public class SendingTests
 
         await Eventually.TrueAsync(() => !logs.Problems.IsEmpty);
         Assert.Contains("The connection of Proximity.Tests.Contracts.ITestContract could not start.", Assert.Single(logs.Problems));
+    }
+
+    /// <summary>Refused, then out of reach: an answer, then none.</summary>
+    private sealed class RefusesThenLeaves : HttpMessageHandler
+    {
+        private int _asked;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Interlocked.Increment(ref _asked) == 1
+                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { RequestMessage = request })
+                : throw new HttpRequestException("out of reach");
+    }
+
+    [Fact]
+    public async Task A_start_that_was_refused_then_finds_nobody_tells_both()
+    {
+        var logs = new AllLogs();
+        await using var server = await TestServer.StartAsync(_ => { }, logs: logs);
+        var handler = new RefusesThenLeaves();
+        var connection = server.Connect<ITestContract>(null, b => b.UseRetryPolicy([TimeSpan.Zero, TimeSpan.Zero])
+            .ConfigureHttpConnection(o => o.HttpMessageHandlerFactory = _ => handler));
+        var refusals = new ConcurrentQueue<ConnectionRefusal>();
+        connection.OnRefused(refusals.Enqueue);
+
+        Assert.False(await connection.StartAsync());
+
+        await Eventually.TrueAsync(() => !refusals.IsEmpty && !logs.Problems.IsEmpty);
+        Assert.Equal(HttpStatusCode.Forbidden, Assert.Single(refusals).StatusCode);
+        Assert.Contains("could not start.", Assert.Single(logs.Problems));
+    }
+
+    /// <summary>Refuses the texts that begin with "bad", and says which.</summary>
+    private sealed class RefusesBadTexts : IHubFilter
+    {
+        public ValueTask<object?> InvokeMethodAsync(HubInvocationContext context, Func<HubInvocationContext, ValueTask<object?>> next)
+        {
+            var text = $"{(context.HubMethodArguments.ElementAtOrDefault(1) as object[])?.FirstOrDefault()}";
+            return text.StartsWith("bad") ? throw new HubException(text) : next(context);
+        }
+    }
+
+    [Fact]
+    public async Task Every_error_of_an_action_is_told_and_its_other_calls_are_sent()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(), s => s.AddSignalR(o => o.AddFilter(new RefusesBadTexts())));
+        var connection = await server.ConnectAsync<ITestContract>();
+        var errors = new ConcurrentQueue<Exception>();
+        await connection.StartAsync(config => config.Notifier.SetLogger(errors.Enqueue));
+        var receiver = new TextReceiver();
+        connection.Client.Attach(receiver);
+
+        await connection.Notifier.ToAll().NotifyAsync(t => { t.Text("bad 1"); t.Text("good"); t.Text("bad 2"); });
+
+        await Eventually.TrueAsync(() => errors.Count == 2 && receiver.Received.Length == 1);
+        Assert.All(errors.Zip(["bad 1", "bad 2"]), e => Assert.Contains(e.Second, e.First.Message));
+        Assert.Equal(["good"], receiver.Received);
+        await Assert.ThrowsAsync<HubException>(() => connection.Notifier.ToAll().NotifyAndWaitAsync(t => { t.Text("bad 3"); t.Text("bad 4"); }));
+        await Task.Delay(Eventually.Quiet);
+        Assert.Equal(2, errors.Count);
+    }
+
+    [Fact]
+    public async Task A_page_whose_queue_is_full_still_joins_its_groups_again()
+    {
+        var dist = new Uri(Path.Combine(Repository.PathOf("InteropDirectory"), "../../src/SignalR.Proximity.TS/dist/"));
+        using var node = Process.Start(new ProcessStartInfo("node", ["--input-type=module", "-e", $$"""
+            import { SendQueue } from "{{dist}}queue.js";
+            import { JoinedGroups } from "{{dist}}groups.js";
+            const queue = new SendQueue(), asked = [];
+            const groups = new JoinedGroups({ queue, contract: "c", report() { }, connection: { state: "Connected" },
+                interact: async scope => { asked.push(scope.Arguments[0]); }, enqueueAlone: item => queue.sendAlone(item) });
+            await groups.join(["g"]);
+            let open; const gate = new Promise(resolve => open = resolve);
+            for (let i = 0; i < SendQueue.capacity; i++) queue.send(() => gate);
+            const refused = await queue.send(() => gate).then(() => "sent", () => "refused");
+            const joined = groups.joinAgain();
+            open();
+            await joined;
+            console.log(refused, asked.join());
+            """]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+
+        var output = await node.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal("refused g,g", output.Trim());
     }
 
     [Fact]

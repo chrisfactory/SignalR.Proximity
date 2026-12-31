@@ -34,7 +34,7 @@ namespace SignalR.Proximity
         }
 
         /// <summary>
-        /// Adds the name of the machine to the path of the hubs, after a dot: each developer of a shared server then has their own.
+        /// Adds the name of the machine to the path of the hubs, after a dot. The hub and its clients then only meet when they run on the same machine: each developer has their own.
         /// </summary>
         /// <param name="builder">The builder.</param>
         /// <param name="patternMachineNamePostfix">True to add it.</param>

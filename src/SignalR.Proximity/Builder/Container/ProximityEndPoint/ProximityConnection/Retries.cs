@@ -38,8 +38,8 @@ namespace SignalR.Proximity
         /// <summary>A start, or a cut.</summary>
         public void Begin() => _toldRefused = _toldMissing = _toldNotOpened = _toldToken = _unauthorized = false;
 
-        /// <summary>The application already knows that the server refuses.</summary>
-        public bool ToldRefused => _toldRefused;
+        /// <summary>The attempts end with a refusal, which the application already knows.</summary>
+        public bool Told(Exception? error) => _toldRefused && ConnectionRefusal.Of(error) != null;
 
         public void Connected() => _wasConnected = true;
 
