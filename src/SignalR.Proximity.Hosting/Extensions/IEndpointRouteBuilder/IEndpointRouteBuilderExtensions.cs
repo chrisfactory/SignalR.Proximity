@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SignalR.Proximity.Core;
@@ -126,7 +127,7 @@ namespace Microsoft.AspNetCore.Builder
             builder.InnerMapProximity<MonitoringHub, IProximityMonitoring>(null, ClosedWithItsSession + configureOptions);
 
         /// <summary>
-        /// Maps the hub of <see cref="IProximityManagement"/>, which cuts the connections of users, of groups or of everyone to the other hubs of this program.
+        /// Maps the hub of <see cref="IProximityManagement"/>, which cuts the connections of users, of groups, of clients or of everyone to the other hubs of this program.
         /// </summary>
         /// <remarks>
         /// Whoever is accepted can disconnect anybody: give it an authorization of ASP.NET Core,
@@ -134,10 +135,14 @@ namespace Microsoft.AspNetCore.Builder
         /// A connection to this hub is closed when its authentication expires.
         /// </remarks>
         /// <param name="builder">The endpoint route builder.</param>
+        /// <param name="readSession">
+        /// Reads the session of a connection, on any contract, for <see cref="IProximityManagement.DisconnectSession"/>: such as a claim that the application writes
+        /// at each sign-in. Null when it has none. Never rely on something the client merely declares.
+        /// </param>
         /// <param name="configureOptions">The options to configure the hub.</param>
         /// <returns>The endpoint of the hub.</returns>
-        public static HubEndpointConventionBuilder MapProximityManagement(this IEndpointRouteBuilder builder, Action<IProximityHubBuilder>? configureOptions = null) =>
-            builder.InnerMapProximity<ManagementHub, IProximityManagement>(null, ClosedWithItsSession + configureOptions);
+        public static HubEndpointConventionBuilder MapProximityManagement(this IEndpointRouteBuilder builder, Func<HubCallerContext, string?>? readSession = null, Action<IProximityHubBuilder>? configureOptions = null) =>
+            builder.InnerMapProximity<ManagementHub, IProximityManagement>(null, ClosedWithItsSession + (p => p.Services.Configure<ProximityHubOptions>(o => o.Session = readSession)) + configureOptions);
 
         private static readonly Action<IProximityHubBuilder> ClosedWithItsSession = p => p.ConfigureHttpConnection(o => o.CloseOnAuthenticationExpiration = true);
 

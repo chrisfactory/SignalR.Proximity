@@ -122,7 +122,7 @@ public class DisconnectUserTests
     public async Task A_connection_being_opened_does_not_escape(HttpTransportType transport, string? session = null)
     {
         using var identified = new SlowIdentity();
-        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityManagement(p => p.UseSession(_ => "pc")); }, s =>
+        await using var server = await TestServer.StartAsync(e => { e.MapProximity<ITestContract>(); e.MapProximityManagement(_ => "pc"); }, s =>
         {
             s.AddSingleton<IUserIdProvider>(identified);
             IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());

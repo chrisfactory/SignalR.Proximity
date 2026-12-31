@@ -18,7 +18,13 @@ namespace SignalR.Proximity.Hosting
     {
         private readonly ConnectionRegistry _registry;
 
-        public ProximityHubServices(ConnectionRegistry registry) => _registry = registry;
+        private readonly ProximityHubRegistry _hubs;
+
+        public ProximityHubServices(ConnectionRegistry registry, ProximityHubRegistry hubs)
+        {
+            _registry = registry;
+            _hubs = hubs;
+        }
 
         public ValueTask<object?> InvokeMethodAsync(HubInvocationContext invocationContext, Func<HubInvocationContext, ValueTask<object?>> next)
         {
@@ -32,7 +38,7 @@ namespace SignalR.Proximity.Hosting
         {
             // Those who monitor and manage are neither shown nor cut.
             if (context.Hub is IProximityHub hub and not IAboutConnectionsHub)
-                _registry.Opened(context.Context, hub.Contract);
+                await _registry.OpenedAsync(context.Context, hub.Contract, _hubs.ReadSession);
             try
             {
                 await next(context);

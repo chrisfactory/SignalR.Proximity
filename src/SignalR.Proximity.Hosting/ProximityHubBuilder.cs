@@ -33,8 +33,6 @@ namespace SignalR.Proximity.Hosting
             var patternProvider = provider.GetRequiredService<IPatternProvider>();
             var pattern = patternProvider.GetPattern();
             var options = provider.GetRequiredService<IOptions<ProximityHubOptions>>().Value;
-            if (options.Session != null && typeof(TProximityHub) != typeof(ManagementHub))
-                throw new InvalidOperationException("UseSession is for MapProximityManagement(), once for all the contracts.");
             _registry.Add<TProximityHub, TContract>(pattern, options);
             return endPointBuilder.MapHub<TProximityHub>(pattern, o =>
             {

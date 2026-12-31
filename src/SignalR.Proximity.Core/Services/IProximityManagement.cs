@@ -23,9 +23,9 @@ namespace SignalR.Proximity
 
         /// <summary>
         /// Cuts the connections that the target has in this session, on every contract: the other devices of the user stay connected.
-        /// The hub has to know the session of a connection: <c>MapProximityManagement(p => p.UseSession(...))</c>.
+        /// The hub has to know the session of a connection: <c>MapProximityManagement(c => ...)</c>.
         /// </summary>
-        /// <param name="session">The session, as <c>UseSession</c> gives it.</param>
+        /// <param name="session">The session, as the hub reads it.</param>
         void DisconnectSession(string session);
     }
 }

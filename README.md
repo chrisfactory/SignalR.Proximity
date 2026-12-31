@@ -214,7 +214,7 @@ await management.Notifier.ToClients(connection.ConnectionId).NotifyAndWaitAsync(
 await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.DisconnectSession(session));
 ...
 // The hub reads the session in the authenticated identity, here a claim that the application writes at each sign-in.
-app.MapProximityManagement(p => p.UseSession(c => c.User?.FindFirst("session")?.Value)).RequireAuthorization("CanDisconnect");
+app.MapProximityManagement(c => c.User?.FindFirst("session")?.Value).RequireAuthorization("CanDisconnect");
 ```
 - **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then: sign out first, or change the rights first. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance. When a sign-out answers with a new cookie, cut after the response (`Response.OnCompleted`), or the page comes back before it has received it.
 - **What is sent to a user who is disconnected is lost**, and it is not an error. The work being done for them goes on.
@@ -222,7 +222,10 @@ app.MapProximityManagement(p => p.UseSession(c => c.User?.FindFirst("session")?.
 For both:
 - **Without an authorization, only the program of the hub is accepted.** With one, whoever is accepted sees, or disconnects, anybody.
 - **The connections to these two hubs are neither shown nor cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are neither shown nor cut either.
-- **The list and the cuts only concern the server that is asked.** With several servers, ask each one.
+- **The list, the changes and the cuts only concern the server that is asked.** With several servers, ask each one.
+- `ReceiveOnly(except: ...)` applies to them as to the others: it restricts what an accepted client may ask.
+- A screen too slow to follow is closed after 10,000 waiting messages. It comes back by itself: ask the list again in `OnConnected`, as above.
+- Clients come back after a cut when they are connected to ASP.NET Core itself. Nothing was tried with Azure SignalR Service, where a cut may end the connection for good.
 - A group is the one joined with `JoinGroupsAsync`.
 
 ## Where the hub is

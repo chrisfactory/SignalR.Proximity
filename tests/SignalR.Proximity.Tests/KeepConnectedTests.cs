@@ -40,6 +40,8 @@ public class KeepConnectedTests
         await using var next = await StartServerAsync();
         await Eventually.TrueAsync(() => _visits.OfNode == 2);
         await ReceivesAsync(next, node);
+        // A message sent to all may come just before the page is ready, and tells it.
+        await Eventually.TrueAsync(() => node.States.Length == 4 && node.Errors.Count(e => e.Contains("careless later")) == 2);
         Assert.Equal(["Connecting", "Connected", "Reconnecting", "Connected"], node.States);
         Assert.Equal(["Connected", "Connected"], node.Named("connected").Select(e => e.GetProperty("state").GetString()));
         Assert.Empty(node.Named("unwanted"));
