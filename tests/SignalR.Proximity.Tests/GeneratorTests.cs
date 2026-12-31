@@ -314,4 +314,63 @@ public class GeneratorTests
         Assert.Equal(DiagnosticSeverity.Warning, Assert.Single(run.Problems).Severity);
         Assert.Contains($"\"{run.Assembly!.GetType("IContract")!.GetMethod("Get")}\"", run.TypeScript);
     }
+
+    /// <summary>Forms that a contract may take and that the tests above do not.</summary>
+    [Theory]
+    [InlineData("public interface IShape { int Sides { get; } } public interface ISquare : IShape { int Side { get; } }", "ISquare P", "export interface ISquare {\n    side: number;\n    sides: number;\n}")]
+    [InlineData("public class Box<T> { public T Item { get; set; } = default!; }", "Box<int[]> P", "p: BoxOfInt32Array")]
+    [InlineData("public class Box<T> { public T Item { get; set; } = default!; }", "Box<int?> P", "p: BoxOfInt32OrNull")]
+    [InlineData("public class Kept { [System.Text.Json.Serialization.JsonInclude] public int Field; public int Ignored; }", "Kept P", "export interface Kept {\n    field: number;\n}")]
+    [InlineData("public class Odd { [System.Text.Json.Serialization.JsonPropertyName(\"a-b\")] public int A { get; set; } [System.Text.Json.Serialization.JsonPropertyName(\"2\")] public int B { get; set; } }", "Odd P", "\"a-b\": number;\n    \"2\": number;")]
+    [InlineData("public enum Nothing { }", "Nothing P", "export type Nothing = string;")]
+    [InlineData("[Flags] public enum Rights { Read = 1, Write = 2 }", "Rights P", "export type Rights = string;")]
+    [InlineData("public struct Point { public int X { get; set; } }", "Point? P", "p: Point | null")]
+    [InlineData("public enum Mode { A } public class Set { [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))] public Mode? M { get; set; } }", "Set P", "m: Mode | null")]
+    public void Other_types_are_translated(string types, string property, string expected)
+    {
+        var run = GeneratorRun.Of($$"""
+            {{types}}
+            public class Message { public {{property}} { get; set; } = default!; }
+            [TypeScript] public interface IContract { void Send(Message message); }
+            """);
+
+        Assert.Empty(run.Problems);
+        Assert.Contains(expected, run.TypeScript);
+    }
+
+    [Fact]
+    public void Types_that_share_even_their_full_name_in_TypeScript_are_numbered()
+    {
+        var run = GeneratorRun.Of("""
+            [TypeScript] public interface IContract { void Send(X.Leaf a, Y.Leaf b, Y_Leaf c, Z.Y.Leaf d, Z.Y_Leaf e); }
+            namespace X { public class Leaf { public int A { get; set; } } }
+            namespace Y { public class Leaf { public int B { get; set; } } }
+            public class Y_Leaf { public int C { get; set; } }
+            namespace Z { public class Y_Leaf { public int E { get; set; } } }
+            namespace Z.Y { public class Leaf { public int D { get; set; } } }
+            """);
+
+        Assert.Empty(run.Problems);
+        var names = System.Text.RegularExpressions.Regex.Matches(run.TypeScript, "export interface ([A-Za-z0-9_]+)").Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(6, names.Length);
+        Assert.Equal(names.Length, names.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("[TypeScript] public interface IContract<T> { void Send(T value); }", "cannot be generic")]
+    [InlineData("[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))] public enum Mode { A } [ProximityJson(Enums = ProximityJsonEnums.Number)] [TypeScript] public interface IContract { void Send(Mode value); }", "contradicts")]
+    public void Other_contracts_fail_the_build(string source, string reason) =>
+        Assert.Contains(GeneratorRun.Of(source).Problems, p => p.GetMessage().Contains(reason));
+
+    /// <summary>In an editor, each key press runs the generator: a change elsewhere must not write the file again.</summary>
+    [Theory]
+    [InlineData("class Elsewhere { }", true)]
+    [InlineData("public class Message { public string Text { get; set; } = \"\"; }", false)]
+    public void Only_a_change_of_the_contract_writes_it_again(string change, bool same)
+    {
+        var reasons = GeneratorRun.ReasonsAfter(
+            "[TypeScript] public interface IContract { void Send(Message message); }", "public class Message { public int Number { get; set; } }", same ? "public class Message { public int Number { get; set; } } " + change : change);
+
+        Assert.Equal(same, reasons.All(r => r is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged));
+    }
 }
