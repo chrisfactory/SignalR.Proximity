@@ -3,7 +3,7 @@
     /// <summary>
     /// Extensions for <see cref="IServiceCollection"/>.
     /// </summary>
-    public static partial class IServiceCollectionExtensions
+    internal static partial class IServiceCollectionExtensions
     {
         /// <summary>
         /// Copies the service collection.

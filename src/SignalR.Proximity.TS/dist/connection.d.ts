@@ -50,6 +50,7 @@ export declare class ProximityConnection<TContract extends object> {
      * Connects, and tries again as the end point is told to, until the server can reach the connection.
      * Fails once it gives up, or when stop() ends the attempts.
      * The error goes to whoever awaits the result, or to the logger when nobody does.
+     * While the connection comes back after a cut, it fails: onConnected tells when the connection is ready again.
      */
     start(): Promise<void>;
     /** Sends what is left, then disconnects. Gives up on what is left when nothing has left for five seconds. Also ends the attempts to connect. */

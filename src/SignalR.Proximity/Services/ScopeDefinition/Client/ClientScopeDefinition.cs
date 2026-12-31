@@ -3,7 +3,7 @@
 namespace SignalR.Proximity
 {
     /// <summary>
-    ///  Represents a type used to configure the <see cref="ClientScopeDefinition"/>.
+    ///  A request of a client about its own groups. <see cref="IClient{TContract}"/> sends it.
     /// </summary>
     public class ClientScopeDefinition : ScopeDefinitionBase
     {
@@ -15,13 +15,10 @@ namespace SignalR.Proximity
         /// </summary>
         public ClientScopeDefinition() : base() { }
 
-        //private ClientScopeDefinition(string request) : base(request, null, null) { }
         private ClientScopeDefinition(string request, IReadOnlyList<string> arguments) : base(request, arguments, null) { }
-        //private ClientScopeDefinition(string request, string argument) : base(request, null, argument) { }
-        //private ClientScopeDefinition(string request, IReadOnlyList<string> arguments, string argument) : base(request, arguments, argument) { }
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="ClientScopeDefinition"/> class.
+        ///     Asks to join groups.
         /// </summary>
         /// <param name="groups">
         ///    The groups names.
@@ -32,7 +29,7 @@ namespace SignalR.Proximity
         public static ClientScopeDefinition JoinGroups(string[] groups) => new ClientScopeDefinition(ClientJoinGroups, groups);
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="ClientScopeDefinition"/> class.
+        ///     Asks to quit groups.
         /// </summary>
         /// <param name="groups">
         ///    The groups names.

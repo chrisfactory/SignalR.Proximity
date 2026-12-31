@@ -44,17 +44,17 @@ namespace SignalR.Proximity
 
         private static IClientProxy ResolveInteractWithClientsProxy(Hub hub, ScopeDefinitionBase scope) => scope.Request switch
         {
-            "Notify.All" => hub.Clients.All,
-            "Notify.All.Except" => hub.Clients.AllExcept(Arguments(scope)),
-            "Notify.Group" => hub.Clients.Group(Argument(scope)),
-            "Notify.Groups" => hub.Clients.Groups(Arguments(scope)),
-            "Notify.Group.Except" => hub.Clients.GroupExcept(Argument(scope), Arguments(scope)),
-            "Notify.Client" => hub.Clients.Client(Argument(scope)),
-            "Notify.Clients" => hub.Clients.Clients(Arguments(scope)),
-            "Notify.User" => hub.Clients.User(Argument(scope)),
-            "Notify.Users" => hub.Clients.Users(Arguments(scope)),
-            "Notify.Others" => hub.Clients.Others,
-            "Notify.Others.In.Group" => hub.Clients.OthersInGroup(Argument(scope)),
+            NotifierScopeDefinition.TargetAll => hub.Clients.All,
+            NotifierScopeDefinition.TargetAllExcept => hub.Clients.AllExcept(Arguments(scope)),
+            NotifierScopeDefinition.TargetGroup => hub.Clients.Group(Argument(scope)),
+            NotifierScopeDefinition.TargetGroups => hub.Clients.Groups(Arguments(scope)),
+            NotifierScopeDefinition.TargetGroupExcept => hub.Clients.GroupExcept(Argument(scope), Arguments(scope)),
+            NotifierScopeDefinition.TargetClient => hub.Clients.Client(Argument(scope)),
+            NotifierScopeDefinition.TargetClients => hub.Clients.Clients(Arguments(scope)),
+            NotifierScopeDefinition.TargetUser => hub.Clients.User(Argument(scope)),
+            NotifierScopeDefinition.TargetUsers => hub.Clients.Users(Arguments(scope)),
+            NotifierScopeDefinition.TargetOthers => hub.Clients.Others,
+            NotifierScopeDefinition.TargetOthersInGroup => hub.Clients.OthersInGroup(Argument(scope)),
             _ => throw UnknownScope(scope),
         };
 
@@ -63,7 +63,7 @@ namespace SignalR.Proximity
             var connections = (hub as IProximityHub)?.Services?.GetService<ConnectionRegistry>();
             switch (scope.Request)
             {
-                case "Client.Join.Groups":
+                case ClientScopeDefinition.ClientJoinGroups:
                     // All or nothing: a refusal must not leave the client in part of the groups.
                     var lastCut = connections?.LastCut ?? 0;
                     if (!isLocal && options.GroupPolicy != null)
@@ -78,7 +78,7 @@ namespace SignalR.Proximity
                         await hub.Groups.AddToGroupAsync(hub.Context.ConnectionId, group);
                     }
                     break;
-                case "Client.Quit.Groups":
+                case ClientScopeDefinition.ClientQuitGroups:
                     foreach (var group in Arguments(scope))
                     {
                         await hub.Groups.RemoveFromGroupAsync(hub.Context.ConnectionId, group);
@@ -104,6 +104,6 @@ namespace SignalR.Proximity
 
         private static HubException UnknownScope(ScopeDefinitionBase scope) => Refuse($"unknown scope '{scope.Request}'");
 
-        private static HubException Refuse(string reason) => new HubException($"Proximity request refused: {reason}.");
+        internal static HubException Refuse(string reason) => new HubException($"Proximity request refused: {reason}.");
     }
 }

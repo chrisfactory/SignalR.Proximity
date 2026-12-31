@@ -28,7 +28,8 @@ namespace SignalR.Proximity
         internal NotifierConfig(SendQueue queue) => _queue = queue;
 
         /// <summary>
-        /// Writes the errors of NotifyAsync to this logger, instead of the one of the application.
+        /// Writes to this logger, instead of the one of the application, every error of the connection that nobody awaits:
+        /// those of NotifyAsync, of the receivers and of the callbacks, a refusal that no OnRefused receives, a group that cannot be joined again.
         /// </summary>
         /// <param name="logger">The logger.</param>
         /// <returns>The settings.</returns>
@@ -40,7 +41,8 @@ namespace SignalR.Proximity
         }
 
         /// <summary>
-        /// Gives the errors of NotifyAsync to a callback, instead of the logger of the application.
+        /// Gives to a callback, instead of the logger of the application, every error of the connection that nobody awaits:
+        /// those of NotifyAsync, of the receivers and of the callbacks, a refusal that no OnRefused receives, a group that cannot be joined again.
         /// </summary>
         /// <param name="onError">The callback. It runs in the background, for one error at a time.</param>
         /// <returns>The settings.</returns>

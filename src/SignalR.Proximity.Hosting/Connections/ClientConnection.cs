@@ -62,7 +62,7 @@ namespace SignalR.Proximity.Hosting
             return new Lazy<ProximityConnectionInfo>(() => new ProximityConnectionInfo
             {
                 ConnectionId = _context.ConnectionId,
-                User = user,
+                UserIdentifier = user,
                 Contract = Contract,
                 ConnectedAt = OpenedAt,
                 Groups = groups.OrderBy(g => g, StringComparer.Ordinal).ToArray(),

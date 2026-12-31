@@ -1,5 +1,6 @@
 import type { HubConnectionState } from "@microsoft/signalr";
 import type { ConnectionRefusal } from "./refusal.js";
+/** The states of a connection. Connected means ready to use. */
 export type ConnectionState = Exclude<`${HubConnectionState}`, "Disconnecting">;
 /** The state of a connection, and those who follow it. They are called in the order of the changes. */
 export declare class ConnectionStatus {

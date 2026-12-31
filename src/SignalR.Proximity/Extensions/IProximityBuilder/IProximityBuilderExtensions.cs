@@ -8,14 +8,14 @@ namespace SignalR.Proximity
     /// <summary>
     /// Extensions for <see cref="IProximityBuilder"/>.
     /// </summary>
-    public static partial class IProximityBuilderExtentions
+    public static partial class IProximityBuilderExtensions
     {
         /// <summary>
         /// Adds an endpoint.
         /// </summary>
         /// <param name="source">The builder source.</param>
         /// <param name="name">The endpoint name.</param>
-        /// <param name="urlBase">The base URL.</param>
+        /// <param name="urlBase">The address of the server. Its path is ignored: UsePatternBase gives a prefix to the hubs.</param>
         /// <returns>The builder.</returns>
         public static IProximityBuilder AddEndPoint(this IProximityBuilder source, string name, string urlBase) => source.AddEndPointCore(name, null, b => b.UseUrlBase(urlBase));
         /// <summary>
@@ -23,21 +23,21 @@ namespace SignalR.Proximity
         /// </summary>
         /// <param name="source">The builder source.</param>
         /// <param name="name">The endpoint name.</param>
-        /// <param name="urlBase">The base URL.</param>
+        /// <param name="urlBase">The address of the server. Its path is ignored: UsePatternBase gives a prefix to the hubs.</param>
         /// <returns>The builder.</returns>
         public static IProximityBuilder AddEndPoint(this IProximityBuilder source, string name, Uri urlBase) => source.AddEndPointCore(name, null, b => b.UseUrlBase(urlBase));
         /// <summary>
         /// Adds a default endpoint.
         /// </summary>
         /// <param name="source">The builder source.</param>
-        /// <param name="urlBase">The base URL.</param>
+        /// <param name="urlBase">The address of the server. Its path is ignored: UsePatternBase gives a prefix to the hubs.</param>
         /// <returns>The builder.</returns>
         public static IProximityBuilder AddEndPoint(this IProximityBuilder source, string urlBase) => source.AddEndPointCore(ContainerKeyValue.DefaultContainerName, null, b => b.UseUrlBase(urlBase));
         /// <summary>
         /// Adds a default endpoint.
         /// </summary>
         /// <param name="source">The builder source.</param>
-        /// <param name="urlBase">The base URL.</param>
+        /// <param name="urlBase">The address of the server. Its path is ignored: UsePatternBase gives a prefix to the hubs.</param>
         /// <returns>The builder.</returns>
         public static IProximityBuilder AddEndPoint(this IProximityBuilder source, Uri urlBase) => source.AddEndPointCore(ContainerKeyValue.DefaultContainerName, null, b => b.UseUrlBase(urlBase));
         /// <summary>
@@ -59,7 +59,7 @@ namespace SignalR.Proximity
         /// Adds a default endpoint with configuration.
         /// </summary>
         /// <param name="source">The builder source.</param>
-        /// <param name="config">The configuration.</param>
+        /// <param name="config">The configuration section. Its names are UrlBase, PatternBase, PatternPostfix and PatternMachineNamePostfix.</param>
         /// <param name="configure">The configuration action.</param>
         /// <returns>The builder.</returns>
         public static IProximityBuilder AddEndPoint(this IProximityBuilder source, IConfiguration config, Action<IProximityEndPointBuilder>? configure = null) => source.AddEndPointCore(ContainerKeyValue.DefaultContainerName, config, configure);
@@ -68,7 +68,7 @@ namespace SignalR.Proximity
         /// </summary>
         /// <param name="source">The builder source.</param>
         /// <param name="name">The endpoint name.</param>
-        /// <param name="config">The configuration.</param>
+        /// <param name="config">The configuration section. Its names are UrlBase, PatternBase, PatternPostfix and PatternMachineNamePostfix.</param>
         /// <param name="configure">The configuration action.</param>
         /// <returns>The builder.</returns>
         public static IProximityBuilder AddEndPoint(this IProximityBuilder source, string name, IConfiguration config, Action<IProximityEndPointBuilder>? configure = null) => source.AddEndPointCore(name, config, configure);

@@ -38,6 +38,9 @@ namespace SignalR.Proximity
         /// <summary>A start, or a cut.</summary>
         public void Begin() => _toldRefused = _toldMissing = _toldNotOpened = _toldToken = _unauthorized = false;
 
+        /// <summary>The application already knows that the server refuses.</summary>
+        public bool ToldRefused => _toldRefused;
+
         public void Connected() => _wasConnected = true;
 
         /// <summary>The server accepted an attempt, then its hub failed, or did not answer. Nothing else would tell it.</summary>
@@ -104,6 +107,7 @@ namespace SignalR.Proximity
                     return _policy.NextRetryDelay(context);
                 }
                 _status.Refused(refusal, isLast: true);
+                _toldRefused = true;
                 return null;
             }
             var delay = _policy.NextRetryDelay(context);

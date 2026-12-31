@@ -61,8 +61,8 @@ public abstract class ClientTests(HubLocation location)
 
         await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("1"));
         await Eventually.TrueAsync(() => stays.Received.Length == 1);
-        client.Client.Dettach(left);
-        client.Client.Dettach(left);
+        client.Client.Detach(left);
+        client.Client.Detach(left);
         await client.Notifier.ToAll().NotifyAndWaitAsync(t => t.Text("2"));
         await Eventually.TrueAsync(() => stays.Received.Length == 2);
         client.Client.Attach(left);

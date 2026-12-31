@@ -15,7 +15,6 @@ namespace SignalR.Proximity
             Services.AddOptions<ProximityEndPointConfig>();
             Services.AddSingleton<IOptions<ProximityConfigurationCore>>(p => p.GetRequiredService<IOptions<ProximityEndPointConfig>>());
             this.UseDefaultRetryPolicy();
-            Services.AddSingleton<Action<HttpConnectionOptions>>((e) => { });
             Services.AddSingleton<IPatternProvider, ContractPatternProvider>();
         }
 

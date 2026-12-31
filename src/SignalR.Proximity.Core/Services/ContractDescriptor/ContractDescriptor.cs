@@ -16,7 +16,7 @@ namespace SignalR.Proximity
 
             var proxyType = typeof(TContract);
             if (!proxyType.IsInterface)
-                throw new ArgumentException($"{proxyType.FullName} n'est pas une interface");
+                throw new ArgumentException($"{proxyType.FullName} is not an interface");
             return ContractMethods<TContract>.ByKey.Values.Select(meth => new MethodDescriptor(instance, meth));
         }
     }

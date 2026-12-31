@@ -2,8 +2,8 @@ import type { ProximityContract } from "./contract.js";
 /** A connection of a client to a hub. */
 export interface ProximityConnectionInfo {
     connectionId: string;
-    /** Null when the connection has no user. */
-    user: string | null;
+    /** The identifier that SignalR gave to the user, null when the connection has none. */
+    userIdentifier: string | null;
     /** The `path` of its contract. */
     contract: string;
     /** When it was opened: `new Date(connectedAt)`. */
@@ -14,12 +14,12 @@ export interface ProximityConnectionInfo {
 }
 /**
  * A contract like the others, to see the connections of the clients: `connection.notifier.toAll().List()`.
- * The target is made of users, of groups, or of everyone. Its hub only accepts who the server authorizes.
+ * The target is made of users, of groups, of clients (`connectionId`), or of everyone. Its hub only accepts who the server authorizes.
  */
 export interface ProximityMonitoring {
     /** Asks the hub which connections the target has, on every contract. The answer is `Listed`. */
     List(): void;
-    /** The same, on these contracts only: `List([ordersContract.path])`. */
+    /** The same, on these contracts only: `List([orders.path])`. */
     List(contracts: string[]): void;
     /** Answers `List`, only to the participant that asked: the open connections, the oldest first. What the methods below tell afterwards completes it. */
     Listed(connections: ProximityConnectionInfo[]): void;
@@ -35,9 +35,9 @@ export interface ProximityMonitoring {
 export interface ProximityManagement {
     /** Cuts the connections of the target, on every contract. The clients come back by themselves, if the hub still accepts them. */
     Disconnect(): void;
-    /** The same, on these contracts only: `Disconnect([ordersContract.path])`. */
+    /** The same, on these contracts only: `Disconnect([orders.path])`. */
     Disconnect(contracts: string[]): void;
-    /** Cuts only what the target has in this session: the other devices of the user stay connected. The server has to know the sessions, with `UseSession`. */
+    /** Cuts only what the target has in this session: the other devices of the user stay connected. The server has to know the sessions, with `MapProximityManagement(c => …)`. */
     DisconnectSession(session: string): void;
 }
 /** The object of the contract, for `endPoint.connect`. */

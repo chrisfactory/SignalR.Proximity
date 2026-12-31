@@ -334,7 +334,7 @@ public class ConnectionsHubTests
 
         await Eventually.TrueAsync(() => ada.HasComeBack && node.Named("left").Length == 3 && node.Named("arrived").Length == 3);
         Assert.All(node.Named("left"), e => Assert.True(e.GetProperty("requested").GetBoolean()));
-        Assert.All(node.Named("arrived"), e => Assert.Equal("ada", e.GetProperty("connection").GetProperty("user").GetString()));
+        Assert.All(node.Named("arrived"), e => Assert.Equal("ada", e.GetProperty("connection").GetProperty("userIdentifier").GetString()));
 
         var phone = Open<ITestContract>(server, "bob", "phone");
         await phone.StartAsync();
@@ -344,7 +344,7 @@ public class ConnectionsHubTests
         await node.GetAsync("list", "ada");
         await Eventually.TrueAsync(() => node.Named("listed").Length == 1);
         var listed = node.Named("listed")[0].GetProperty("connections").EnumerateArray().Single(c => c.GetProperty("contract").GetString() == ContractName.Of<ITestContract>());
-        Assert.Equal(["connectionId", "user", "contract", "connectedAt", "groups", "transport"], listed.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["connectionId", "userIdentifier", "contract", "connectedAt", "groups", "transport"], listed.EnumerateObject().Select(p => p.Name));
         Assert.Equal(ada.Connection.ConnectionId, listed.GetProperty("connectionId").GetString());
         Assert.InRange(listed.GetProperty("connectedAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow);
     }
@@ -383,7 +383,7 @@ public class ConnectionsHubTests
 
     private static void AssertDescribes(string? connectionId, ProximityConnectionInfo info)
     {
-        Assert.Equal((connectionId, "ada", ContractName.Of<ITestContract>(), "WebSockets"), (info.ConnectionId, info.User, info.Contract, info.Transport));
+        Assert.Equal((connectionId, "ada", ContractName.Of<ITestContract>(), "WebSockets"), (info.ConnectionId, info.UserIdentifier, info.Contract, info.Transport));
         Assert.InRange(info.ConnectedAt, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow);
     }
 
@@ -409,14 +409,14 @@ public class ConnectionsHubTests
         {
             Open[connection.ConnectionId] = connection;
             Changes.Enqueue(connection);
-            Seen.Enqueue($"{connection.User} arrives");
+            Seen.Enqueue($"{connection.UserIdentifier} arrives");
         }
 
         public void Disconnected(ProximityConnectionInfo connection, bool requested)
         {
             Open.TryRemove(connection.ConnectionId, out _);
             Changes.Enqueue(connection);
-            Seen.Enqueue($"{connection.User} {(requested ? "is cut" : "leaves")}");
+            Seen.Enqueue($"{connection.UserIdentifier} {(requested ? "is cut" : "leaves")}");
         }
     }
 

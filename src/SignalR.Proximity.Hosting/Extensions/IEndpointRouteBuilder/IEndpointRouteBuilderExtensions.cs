@@ -25,18 +25,18 @@ namespace Microsoft.AspNetCore.Builder
             return builder.InnerMapProximity<ProximityHub<TContract>, TContract>(null, null);
         }
         /// <summary>
-        /// Maps a Proximity hub with a pattern.
+        /// Maps a Proximity hub, with a path read from a configuration section.
         /// </summary>
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
-        /// <param name="config">The configuration.</param>
+        /// <param name="config">The configuration section. Its names are PatternBase, PatternPostfix and PatternMachineNamePostfix.</param>
         /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
         public static HubEndpointConventionBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder, IConfiguration config)
         {
             return builder.InnerMapProximity<ProximityHub<TContract>, TContract>(config, null);
         }
         /// <summary>
-        /// Maps a Proximity hub with configuration.
+        /// Maps a Proximity hub, with settings.
         /// </summary>
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
@@ -47,11 +47,11 @@ namespace Microsoft.AspNetCore.Builder
             return builder.InnerMapProximity<ProximityHub<TContract>, TContract>(null, configureOptions);
         }
         /// <summary>
-        /// Maps a Proximity hub with pattern and configuration.
+        /// Maps a Proximity hub, with a path read from a configuration section, and settings.
         /// </summary>
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
-        /// <param name="config">The configuration.</param>
+        /// <param name="config">The configuration section. Its names are PatternBase, PatternPostfix and PatternMachineNamePostfix.</param>
         /// <param name="configureOptions">The configuration action.</param>
         /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
         public static HubEndpointConventionBuilder MapProximity<TContract>(this IEndpointRouteBuilder builder, IConfiguration config, Action<IProximityHubBuilder> configureOptions)
@@ -73,12 +73,12 @@ namespace Microsoft.AspNetCore.Builder
             return builder.InnerMapProximity<TProximityHub, TContract>(null, null);
         }
         /// <summary>
-        /// Maps a custom Proximity hub with a pattern.
+        /// Maps a custom Proximity hub, with a path read from a configuration section.
         /// </summary>
         /// <typeparam name="TProximityHub">The hub type.</typeparam>
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
-        /// <param name="config">The configuration.</param>
+        /// <param name="config">The configuration section. Its names are PatternBase, PatternPostfix and PatternMachineNamePostfix.</param>
         /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
         public static HubEndpointConventionBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration config)
           where TProximityHub : ProximityHub<TContract>
@@ -86,7 +86,7 @@ namespace Microsoft.AspNetCore.Builder
             return builder.InnerMapProximity<TProximityHub, TContract>(config, null);
         }
         /// <summary>
-        /// Maps a custom Proximity hub with configuration.
+        /// Maps a custom Proximity hub, with settings.
         /// </summary>
         /// <typeparam name="TProximityHub">The hub type.</typeparam>
         /// <typeparam name="TContract">The contract type.</typeparam>
@@ -99,12 +99,12 @@ namespace Microsoft.AspNetCore.Builder
             return builder.InnerMapProximity<TProximityHub, TContract>(null, configureOptions);
         }
         /// <summary>
-        /// Maps a custom Proximity hub with pattern and configuration.
+        /// Maps a custom Proximity hub, with a path read from a configuration section, and settings.
         /// </summary>
         /// <typeparam name="TProximityHub">The hub type.</typeparam>
         /// <typeparam name="TContract">The contract type.</typeparam>
         /// <param name="builder">The route builder.</param>
-        /// <param name="config">The configuration.</param>
+        /// <param name="config">The configuration section. Its names are PatternBase, PatternPostfix and PatternMachineNamePostfix.</param>
         /// <param name="configureOptions">The configuration action.</param>
         /// <returns>The endpoint, to add conventions such as RequireAuthorization.</returns>
         public static HubEndpointConventionBuilder MapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration config, Action<IProximityHubBuilder> configureOptions)

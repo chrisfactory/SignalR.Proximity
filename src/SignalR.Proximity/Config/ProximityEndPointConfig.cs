@@ -4,12 +4,12 @@ using System;
 namespace SignalR.Proximity
 {
     /// <summary>
-    /// Represents the configuration structure of a connection. 
+    /// The settings of an end point. A configuration section given to AddEndPoint has the same names.
     /// </summary>
     public class ProximityEndPointConfig : ProximityConfigurationCore
     {
         /// <summary>
-        /// The URL the Microsoft.AspNetCore.Http.Connections.Client.HttpConnection will use.
+        /// The address of the server. Its path is ignored: PatternBase gives a prefix to the hubs.
         /// </summary>
         public Uri? UrlBase { get; set; }
     }

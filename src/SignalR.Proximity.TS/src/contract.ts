@@ -10,7 +10,9 @@ export interface ProximityContract<TContract> {
     readonly contractType?: (contract: TContract) => TContract;
 }
 
+/** One overload of a method. */
 export interface OverloadSignature {
+    /** Its .NET name. */
     readonly key: string;
     /** Number of arguments of the overload. */
     readonly args: number;

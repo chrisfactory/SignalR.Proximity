@@ -21,7 +21,7 @@ export class ProximityConnection {
         this._link = new HubLink(hubConnection, contract.path, new SendQueue(), report);
         this._groups = new JoinedGroups(this._link);
         this.notifier = createNotifier(this._link, contract);
-        this.client = new ProximityClient(hubConnection, contract, this._groups);
+        this.client = new ProximityClient(hubConnection, contract, this._groups, report);
         _retries.onProblem = (message, error) => report(`${message}: ${contract.path}.`, error);
         _retries.onRefused = (refusal, isStart, isLast) => this._status.refused(refusal, isLast, () => {
             // Whoever starts the connection has the error.
@@ -82,6 +82,7 @@ export class ProximityConnection {
      * Connects, and tries again as the end point is told to, until the server can reach the connection.
      * Fails once it gives up, or when stop() ends the attempts.
      * The error goes to whoever awaits the result, or to the logger when nobody does.
+     * While the connection comes back after a cut, it fails: onConnected tells when the connection is ready again.
      */
     start() {
         if (this._attempts)

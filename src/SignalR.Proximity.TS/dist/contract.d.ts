@@ -11,7 +11,9 @@ export interface ProximityContract<TContract> {
     /** Never set: it keeps two contracts that look alike from replacing each other. */
     readonly contractType?: (contract: TContract) => TContract;
 }
+/** One overload of a method. */
 export interface OverloadSignature {
+    /** Its .NET name. */
     readonly key: string;
     /** Number of arguments of the overload. */
     readonly args: number;

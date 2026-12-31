@@ -97,13 +97,13 @@ namespace SignalR.Proximity
         public static NotifierScopeDefinition Users(string[] userIds) => new NotifierScopeDefinition(TargetUsers, userIds);
 
         /// <summary>
-        /// Gets the scope that to all connections except the one which triggered the current invocation.
+        /// Gets the scope that can be used to invoke methods on all connections except the one which triggered the current invocation.
         /// </summary>
         /// <returns>The Scope.</returns>
         public static NotifierScopeDefinition Others() => new NotifierScopeDefinition(TargetOthers);
 
         /// <summary>
-        /// Gets the scope that to all connections in the specified group, except the one which
+        /// Gets the scope that can be used to invoke methods on all connections in the specified group, except the one which
         /// triggered the current invocation.
         /// </summary>
         /// <param name="group">The group name.</param>

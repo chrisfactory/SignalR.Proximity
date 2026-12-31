@@ -20,9 +20,11 @@ export class ProximityEndPoint {
     /**
      * Keeps trying for as long as the server is absent, at the first start and after each cut.
      * The attempts are more and more spaced out. They end with stop(), or when the server refuses the connection, which onRefused tells.
-     * @param maxDelay The longest delay between two attempts, in milliseconds.
+     * @param maxDelay The longest delay between two attempts, in milliseconds. More than zero.
      */
     keepConnected(maxDelay = 30000) {
+        if (!(maxDelay > 0))
+            throw new RangeError(`The longest delay between two attempts must be more than zero: ${maxDelay}.`);
         this._retryPolicy = new KeepConnectedPolicy(maxDelay);
         return this;
     }

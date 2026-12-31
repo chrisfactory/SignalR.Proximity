@@ -79,8 +79,6 @@ await cnx.Notifier.ToGroups("red", "blue").NotifyAsync(t => t.MyNotification("he
 ```
 While it serves a web request, an ASP.NET Core application can target the user who makes it, on all their connections, without writing their name. With the package `SignalR.Proximity.AspNetCore.Extensions`, wherever the hub is:
 ```csharp
-using SignalR.Proximity.AspNetCore;
-
 builder.Services.AddHttpContextAccessor();
 ...
 await cnx.Notifier.ToCurrentUser().NotifyAsync(t => t.MyNotification("hello"));
@@ -96,12 +94,12 @@ Both accept an `async` action. Its calls leave together once it is over, and its
 ```csharp
 await cnx.Notifier.ToAll().NotifyAsync(async t => t.MyNotification(await LoadAsync()));
 ```
-An error is a closed connection, or a refusal of the server. Those of `NotifyAsync` go to the logger of the application, in the category `SignalR.Proximity.INotifier`. To replace it for one connection:
+An error is a closed connection, or a refusal of the server. Those of `NotifyAsync` go to the logger of the application, in the category `SignalR.Proximity.INotifier`, as everything the connection has to say that nobody awaits: an error of a receiver or of a callback, a refusal, a start that gives up. To replace it for one connection:
 ```csharp
 await cnx.StartAsync(config => config.Notifier.SetLogger(logger));
 await cnx.StartAsync(config => config.Notifier.SetLogger(error => { /* in the background, not in the thread of a window */ }));
 ```
-Without any logger, they go to `System.Diagnostics.Trace`. `StopAsync` first sends what is left, until its cancellation token, or until nothing has left for five seconds; a program that ends without it loses it. No more than 10,000 notifications can wait: the next ones are errors.
+Without any logger, they go to `System.Diagnostics.Trace`. `StopAsync` first sends what is left, until its cancellation token, or until nothing has left for five seconds; a program that ends without it loses it. No more than 10,000 notifications can wait: the next ones are errors for `NotifyAsync`, while `NotifyAndWaitAsync` waits for its turn.
 
 ## Receiving
 ```csharp
@@ -115,7 +113,7 @@ cnx.Client.Attach(inbox);
 await cnx.Client.JoinGroupsAsync("red");    // once the connection is started
 ...
 await cnx.Client.QuitGroupsAsync("red");
-cnx.Client.Dettach(inbox);
+cnx.Client.Detach(inbox);
 ```
 After a cut of the network, the connection comes back by itself and joins its groups again; the policy of the server is evaluated again, and a refusal goes to the logger. What was sent during the cut is lost: read it again when the connection is ready, the first time included.
 ```csharp
@@ -129,7 +127,7 @@ Ready means that the server can reach the connection: what it sends from then on
 The callbacks run in the background: go through the `Dispatcher` to touch a WPF window. Their errors go to the logger. A local connection, which is never cut, does not wait for this answer and calls `OnConnected` once.
 
 ### When the server is absent, or refuses
-By default, the client gives up on an absent server after about ten minutes. For an application that stays open, choose to keep trying:
+By default, the .NET client gives up on an absent server after about ten minutes; [the TypeScript one](https://github.com/chrisfactory/SignalR.Proximity/tree/master/src/SignalR.Proximity.TS#settings) has its own delays. For an application that stays open, choose to keep trying:
 ```csharp
 services.AddProximity((_, p) => p.AddEndPoint(b => b.UseUrlBase("https://hub.example").KeepConnected()));
 
@@ -262,6 +260,14 @@ services.AddProximity((_, p) => p.AddEndPoint("https://hub.example"));
 // The hub is mapped in this very program: nothing goes through the network.
 services.AddProximity((_, p) => p.AddLocalEndPoint());
 ```
+An application may have several end points: give the others a name, and get them from `IProximityEndPointProvider`.
+```csharp
+services.AddProximity((_, p) => p.AddEndPoint("https://hub.example").AddEndPoint("billing", "https://billing.example"));
+...
+var bills = provider.Connect<IBills>("billing");
+```
+Only the address of the server is used: when the hubs are behind a prefix, add `UsePatternBase("/realtime")`.
+
 Everywhere else, the same `IProximityEndPoint`:
 ```csharp
 var cnx = endPoint.Connect<IMyNotificationContract>();
@@ -282,7 +288,7 @@ public void MyNotification(string message)
     var from = ProximitySender.Current;   // from?.UserIdentifier, from?.ConnectionId
 }
 ```
-It is only known by local connections: elsewhere, and when SignalR uses a backplane such as Redis, `Current` is null. An exception thrown by a subscriber is written to the logs and does not reach the sender nor the other receivers.
+It is only known by local connections: elsewhere, and when SignalR uses a backplane such as Redis, `Current` is null. An exception thrown by a receiver, local or not, is written to the logs and does not reach the sender nor the other receivers.
 
 With several servers and no backplane, a program only receives what goes through its own hub, as any client connected to it.
 
@@ -312,7 +318,7 @@ public interface IMyNotificationContract { ... }
 ```
 
 ### MessagePack
-It works as in SignalR: add the protocol to the hub, and to each end point, local ones included.
+It works as in SignalR: install `Microsoft.AspNetCore.SignalR.Protocols.MessagePack`, and add the protocol to the hub and to each end point, local ones included.
 ```csharp
 services.AddSignalR().AddMessagePackProtocol();
 services.AddProximity((_, p) => p.AddEndPoint(b => b
@@ -321,7 +327,7 @@ services.AddProximity((_, p) => p.AddEndPoint(b => b
 ```
 - `[ProximityJson]` does not apply: MessagePack has its own form, with the names of C#.
 - `NotifyAsync` does not copy the objects: do not change one that you have just sent, use `NotifyAndWaitAsync` or send another. With JSON, the message leaves as it was at the time of the call.
-- All the participants of a contract must use the same protocol. SignalR does not translate between them: from a JSON client to a MessagePack one, messages are lost or arrive empty, without any error.
+- All the participants of a contract must use the same protocol. SignalR does not translate between them: from a JSON client to a MessagePack one, messages are lost or arrive empty, without any error. The TypeScript client only speaks JSON.
 
 ## TypeScript contracts
 Install `SignalR.Proximity.TS.ContractGenerator` in the project of the contracts, and give each contract its file, relative to the C# file:
@@ -362,7 +368,11 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - overrides of `ProximityHub<T>.Interact` return `Task`;
 - `JoinGroupsAsync` and `QuitGroupsAsync` throw when the connection is closed or the server refuses. They used to do nothing;
 - `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
-- `IConnection` has new members, to add to your own implementations and test doubles: `State`, `OnConnected`, `OnStateChanged` and `OnRefused`;
+- `IConnection` has new members, to add to your own implementations and test doubles: `State`, `OnConnected`, `OnStateChanged` and `OnRefused`. So has `INotifierCaller`: `NotifyAsync` with an `async` action, and `NotifyAndWaitAsync`;
+- `IClient.Dettach` is now `Detach`, and does what it says. The class `IProximityBuilderExtentions` is now `IProximityBuilderExtensions`;
+- the settings given to `ConfigureHttpConnection` and `ConfigureHubConnectionBuilder` add up. Only the last call used to count, so a setting given to `Connect` removed the access token of the end point;
+- an end point that does not exist is an `InvalidOperationException` that names it, instead of a `NullReferenceException`;
+- the public class `NotifierDispatchProxy` is gone, and `IProximityHubBuilder<,>.Build()` returns the endpoint;
 - `StartAsync` returns, and `start()` too, once the server can reach the connection, a round trip later than before. The work done in `OnConnectedAsync` of a custom hub is part of this wait;
 - `StopAsync` ends a `StartAsync` that is still trying, which returns false;
 - `NotifyAsync` waits for the end of an `async` action, then sends its calls together. An `async void` method is refused.

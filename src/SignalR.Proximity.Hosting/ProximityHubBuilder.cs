@@ -16,7 +16,7 @@ namespace SignalR.Proximity.Hosting
         public ProximityHubBuilder(ProximityHubRegistry registry)
         {
             _registry = registry;
-            Services = ServiceCollectionFactory.Create();
+            Services = new ServiceCollection();
             Services.AddOptions<ProximityConfigurationCore>(); 
             Services.AddSingleton<IContractDescriptor<TContract>, ContractDescriptor<TContract>>();
             Services.AddSingleton<IContractDescriptor>(p => p.GetRequiredService<IContractDescriptor<TContract>>());

@@ -1,16 +1,18 @@
 import type { HubConnection } from "@microsoft/signalr";
 import { ProximityContract } from "./contract.js";
 import type { JoinedGroups } from "./groups.js";
+import type { Report } from "./log.js";
 /** Receives the messages of a contract. */
 export declare class ProximityClient<TContract extends object> {
     private readonly _connection;
     private readonly _contract;
     private readonly _groups;
+    private readonly _report;
     private readonly _attached;
     /** Obtained from the connection. */
-    constructor(_connection: HubConnection, _contract: ProximityContract<TContract>, _groups: JoinedGroups);
+    constructor(_connection: HubConnection, _contract: ProximityContract<TContract>, _groups: JoinedGroups, _report: Report);
     /**
-     * Calls the methods of this object when messages arrive. Attaching it again changes nothing.
+     * Calls the methods of this object when messages arrive. Attaching it again changes nothing. An error of a method is logged.
      * @param instance An implementation of the contract.
      */
     attach(instance: TContract): void;

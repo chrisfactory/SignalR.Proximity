@@ -223,7 +223,11 @@ namespace SignalR.Proximity
                     var delay = _retries.Next(context, attempts.IsStart);
                     context.PreviousRetryCount++;
                     if (delay == null)
+                    {
+                        if (attempts.IsStart && !_retries.ToldRefused)
+                            _status.Report("The connection of {0} could not start.", context.RetryReason!);
                         break;
+                    }
                     await Task.Delay(delay.Value, token).ConfigureAwait(false);
                 }
                 GiveUp(attempts, null);

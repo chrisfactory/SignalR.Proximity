@@ -16,7 +16,9 @@ namespace SignalR.Proximity
         {
             var endPoint = _container.Get(name);
             if (endPoint == null)
-                throw new NullReferenceException(nameof(endPoint));
+                throw new InvalidOperationException(name == ContainerKeyValue.DefaultContainerName
+                    ? "There is no default end point: add one without a name, with AddEndPoint, in AddProximity."
+                    : $"There is no end point '{name}': add it with AddEndPoint, in AddProximity.");
             return endPoint.Value;
         }
     }

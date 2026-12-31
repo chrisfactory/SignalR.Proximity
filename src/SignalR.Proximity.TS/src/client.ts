@@ -1,6 +1,7 @@
 import type { HubConnection } from "@microsoft/signalr";
 import { keysOf, ProximityContract, Signature } from "./contract.js";
 import type { JoinedGroups } from "./groups.js";
+import type { Report } from "./log.js";
 
 type Handler = (...args: unknown[]) => unknown;
 
@@ -12,12 +13,13 @@ export class ProximityClient<TContract extends object> {
     constructor(
         private readonly _connection: HubConnection,
         private readonly _contract: ProximityContract<TContract>,
-        private readonly _groups: JoinedGroups
+        private readonly _groups: JoinedGroups,
+        private readonly _report: Report
     ) {
     }
 
     /**
-     * Calls the methods of this object when messages arrive. Attaching it again changes nothing.
+     * Calls the methods of this object when messages arrive. Attaching it again changes nothing. An error of a method is logged.
      * @param instance An implementation of the contract.
      */
     attach(instance: TContract): void {
@@ -26,7 +28,13 @@ export class ProximityClient<TContract extends object> {
             const method = (instance as Record<string, unknown>)[name];
             // The compiler sees it, except in JavaScript or behind "any": nothing would ever arrive.
             if (typeof method !== "function") throw new TypeError(`The object to attach has no method '${name}', which its contract declares.`);
-            const handler: Handler = method.bind(instance);
+            const handler: Handler = async (...args) => {
+                try {
+                    await method.apply(instance, args);
+                } catch (error) {
+                    this._report(`A receiver of ${this._contract.path} failed on ${name}.`, error);
+                }
+            };
             return keysOf(signature).map(key => ({ key, handler }));
         });
         for (const { key, handler } of handlers) this._connection.on(key, handler);

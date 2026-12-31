@@ -13,8 +13,8 @@ namespace SignalR.Proximity
         /// <summary>Gets the identifier of the connection.</summary>
         public string ConnectionId { get; init; } = "";
 
-        /// <summary>Gets the name of the user, null when the connection has none.</summary>
-        public string? User { get; init; }
+        /// <summary>Gets the identifier that SignalR gave to the user, null when the connection has none.</summary>
+        public string? UserIdentifier { get; init; }
 
         /// <summary>Gets the name of the contract, as given by <see cref="ContractName.Of{TContract}"/>.</summary>
         public string Contract { get; init; } = "";

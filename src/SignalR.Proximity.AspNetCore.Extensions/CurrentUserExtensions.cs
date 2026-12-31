@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
 
-namespace SignalR.Proximity.AspNetCore
+namespace SignalR.Proximity
 {
     /// <summary>
     /// Targets the user of the web request being served.

@@ -5,13 +5,10 @@ using System;
 
 namespace SignalR.Proximity
 {
-    /// <summary>
-    /// Extensions for <see cref="IProximityEndPointBuilder"/> HTTP connection configuration.
-    /// </summary>
     public static partial class IProximityEndPointBuilderExtensions
     {
         /// <summary>
-        /// Configures the HTTP connection options.
+        /// Configures the HTTP connection options, such as the access token. Called several times, the settings add up; those given to Connect come last.
         /// </summary>
         /// <param name="builder">The builder.</param>
         /// <param name="configureHttpConnection">Action to configure options.</param>

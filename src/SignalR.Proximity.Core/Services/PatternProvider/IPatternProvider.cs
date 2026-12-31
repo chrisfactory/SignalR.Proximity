@@ -1,14 +1,14 @@
 ﻿namespace SignalR.Proximity
 {
     /// <summary>
-    /// Represents the provider of Hub Url Pattern.
+    /// Chooses the path of a hub.
     /// </summary>
     public interface IPatternProvider
     {
         /// <summary>
-        /// Provide the Hub Url Pattern
+        /// Gives the path of the hub, the same on the server and on its clients.
         /// </summary>
-        /// <returns>Hub Url Pattern</returns>
+        /// <returns>The path, which starts with a slash.</returns>
         string GetPattern();
     }
 }

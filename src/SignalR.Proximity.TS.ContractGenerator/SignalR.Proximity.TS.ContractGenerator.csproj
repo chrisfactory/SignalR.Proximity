@@ -9,8 +9,6 @@
 		<SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
 		<NoWarn>$(NoWarn);CS1591;RS2008;NU5100;NU5128</NoWarn>
 
-		<SignAssembly>False</SignAssembly>
-		<AssemblyOriginatorKeyFile>..\..\Key.snk</AssemblyOriginatorKeyFile>
 		<Nullable>enable</Nullable>
 		<LangVersion>latest</LangVersion>
 		<OutputType>Library</OutputType>

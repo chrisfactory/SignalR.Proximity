@@ -12,7 +12,7 @@ namespace SignalR.Proximity
         {
             writer.WriteStartObject();
             writer.WriteString("connectionId", value.ConnectionId);
-            writer.WriteString("user", value.User);
+            writer.WriteString("userIdentifier", value.UserIdentifier);
             writer.WriteString("contract", value.Contract);
             writer.WriteString("connectedAt", value.ConnectedAt);
             writer.WriteStartArray("groups");
@@ -30,7 +30,7 @@ namespace SignalR.Proximity
             return new ProximityConnectionInfo
             {
                 ConnectionId = json.GetProperty("connectionId").GetString() ?? "",
-                User = json.GetProperty("user").GetString(),
+                UserIdentifier = json.GetProperty("userIdentifier").GetString(),
                 Contract = json.GetProperty("contract").GetString() ?? "",
                 ConnectedAt = json.GetProperty("connectedAt").GetDateTimeOffset(),
                 Groups = json.GetProperty("groups").EnumerateArray().Select(g => g.GetString() ?? "").ToArray(),

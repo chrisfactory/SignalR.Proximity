@@ -276,8 +276,8 @@ public class ConnectionsUnderStressTests
         await server.ConnectAsync<ITestContract>();
 
         var shown = await json.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(["connectionId", "user", "contract", "connectedAt", "groups", "transport"], shown.EnumerateObject().Select(p => p.Name));
-        Assert.Equal(JsonValueKind.Null, shown.GetProperty("user").ValueKind);
+        Assert.Equal(["connectionId", "userIdentifier", "contract", "connectedAt", "groups", "transport"], shown.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(JsonValueKind.Null, shown.GetProperty("userIdentifier").ValueKind);
         await Eventually.TrueAsync(() => screen.Changes.Count == 1);
         Assert.Equal(shown.GetProperty("connectedAt").GetDateTimeOffset(), screen.Changes.Single().ConnectedAt);
     }
@@ -294,8 +294,8 @@ public class ConnectionsUnderStressTests
         public ConcurrentQueue<ProximityConnectionInfo> Changes { get; } = new();
         public ConcurrentQueue<ProximityConnectionInfo[]> Lists { get; } = new();
         public void Listed(ProximityConnectionInfo[] connections) => Lists.Enqueue(connections);
-        public void Connected(ProximityConnectionInfo connection) { Changes.Enqueue(connection); Seen.Enqueue($"{connection.User} arrives"); }
-        public void Disconnected(ProximityConnectionInfo connection, bool requested) => Seen.Enqueue($"{connection.User} leaves");
+        public void Connected(ProximityConnectionInfo connection) { Changes.Enqueue(connection); Seen.Enqueue($"{connection.UserIdentifier} arrives"); }
+        public void Disconnected(ProximityConnectionInfo connection, bool requested) => Seen.Enqueue($"{connection.UserIdentifier} leaves");
     }
 
     private sealed class Gate : IHubFilter

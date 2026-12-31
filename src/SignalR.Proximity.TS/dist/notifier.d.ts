@@ -8,12 +8,15 @@ export interface ProximityNotifier<TContract> {
     toAllExcept(...connectionIds: string[]): Sender<TContract>;
     /** Everyone, except this connection. */
     toOthers(): Sender<TContract>;
+    /** These users, on all their connections. */
     toUsers(...userIds: string[]): Sender<TContract>;
+    /** The members of these groups. */
     toGroups(...groups: string[]): Sender<TContract>;
     /** The members of a group, except these connections. */
     toGroupExcept(group: string, ...connectionIds: string[]): Sender<TContract>;
     /** The members of a group, except this connection. */
     toOthersInGroup(group: string): Sender<TContract>;
+    /** These connections. */
     toClients(...connectionIds: string[]): Sender<TContract>;
 }
 /**

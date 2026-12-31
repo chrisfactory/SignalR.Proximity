@@ -11,13 +11,15 @@ namespace SignalR.Proximity
         private readonly HubConnection _connection;
         private readonly JoinedGroups _groups;
         private readonly ArgumentFormat _format;
+        private readonly SendQueue _queue;
         private readonly IContractDescriptor<TContract> _descriptor;
         private readonly Dictionary<object, List<IDisposable>> _attached = new Dictionary<object, List<IDisposable>>(ReferenceEqualityComparer.Instance);
 
-        public Client(HubConnection cnx, JoinedGroups groups, ArgumentFormat format, IContractDescriptor<TContract> descriptor)
+        public Client(HubConnection cnx, JoinedGroups groups, ArgumentFormat format, SendQueue queue, IContractDescriptor<TContract> descriptor)
         {
             this._groups = groups;
             this._format = format;
+            this._queue = queue;
             this._connection = cnx;
             this._descriptor = descriptor;
         }
@@ -45,11 +47,19 @@ namespace SignalR.Proximity
         {
             // Local connections get the sender after the arguments. Without one, forget what the context of the connection may contain.
             ProximitySender.Current = arguments.Length > 0 ? arguments[arguments.Length - 1] as ProximitySender : null;
-            method.Invoke(instance, _format.Read<TContract>(method, arguments));
+            try
+            {
+                method.Invoke(instance, BindingFlags.DoNotWrapExceptions, null, _format.Read<TContract>(method, arguments), null);
+            }
+            catch (Exception ex)
+            {
+                // SignalR would only tell it to its own logger, which a connection does not have by default.
+                _queue.Report($"A receiver of {_queue.Contract} failed on {method.Name}.", ex);
+            }
         }
 #pragma warning restore CS1998
 
-        public void Dettach<T>(T instance) where T : class, TContract
+        public void Detach<T>(T instance) where T : class, TContract
         {
             ArgumentNullException.ThrowIfNull(instance);
             List<IDisposable>? subscriptions;

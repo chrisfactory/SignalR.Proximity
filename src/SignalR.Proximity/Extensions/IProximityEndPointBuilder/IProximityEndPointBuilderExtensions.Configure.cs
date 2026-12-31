@@ -3,15 +3,15 @@ using System;
 namespace SignalR.Proximity
 {
     /// <summary>
-    /// Extensions for <see cref="IProximityEndPointBuilder"/> configuration.
+    /// The settings of an end point, for <see cref="IProximityEndPointBuilder"/>.
     /// </summary>
     public static partial class IProximityEndPointBuilderExtensions
     {
         /// <summary>
-        /// Configures the pattern base.
+        /// Adds a prefix to the path of the hubs, such as <c>/realtime</c>. On the server, the same one is read from the configuration given to MapProximity.
         /// </summary>
         /// <param name="builder">The builder.</param>
-        /// <param name="patternBase">The pattern base string.</param>
+        /// <param name="patternBase">The prefix.</param>
         /// <returns>The builder.</returns>
         public static IProximityEndPointBuilder UsePatternBase(this IProximityEndPointBuilder builder, string patternBase)
         {
@@ -21,10 +21,10 @@ namespace SignalR.Proximity
         }
 
         /// <summary>
-        /// Configures the pattern postfix.
+        /// Adds a suffix to the path of the hubs, after a dot. On the server, the same one is read from the configuration given to MapProximity.
         /// </summary>
         /// <param name="builder">The builder.</param>
-        /// <param name="patternPostfix">The pattern postfix string.</param>
+        /// <param name="patternPostfix">The suffix.</param>
         /// <returns>The builder.</returns>
         public static IProximityEndPointBuilder UsePatternPostfix(this IProximityEndPointBuilder builder, string patternPostfix)
         {
@@ -34,10 +34,10 @@ namespace SignalR.Proximity
         }
 
         /// <summary>
-        /// Configures whether to use machine name in pattern postfix.
+        /// Adds the name of the machine to the path of the hubs, after a dot: each developer of a shared server then has their own.
         /// </summary>
         /// <param name="builder">The builder.</param>
-        /// <param name="patternMachineNamePostfix">True to use machine name postfix.</param>
+        /// <param name="patternMachineNamePostfix">True to add it.</param>
         /// <returns>The builder.</returns>
         public static IProximityEndPointBuilder UsePatternMachineNamePostfix(this IProximityEndPointBuilder builder, bool patternMachineNamePostfix)
         {

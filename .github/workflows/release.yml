@@ -16,6 +16,8 @@ permissions:
 
 env:
   VERSION: ${{ github.event.release.tag_name || inputs.version }}
+  # A pre-release, such as 11.0.0-rc.1, is only installed by whoever asks for it: npm install @signalr-proximity/client@next.
+  NPM_TAG: ${{ contains(github.event.release.tag_name || inputs.version, '-') && 'next' || 'latest' }}
 
 jobs:
   test:
@@ -143,7 +145,7 @@ jobs:
         dotnet nuget push "packages/*.nupkg" --source "$RUNNER_TEMP/feed"
         ls "$RUNNER_TEMP/feed"
         [ "$(find "$RUNNER_TEMP/feed" -name '*.nupkg' | wc -l)" = 5 ]
-        npm publish ./packages/*.tgz --access public --ignore-scripts --dry-run
+        npm publish ./packages/*.tgz --access public --ignore-scripts --tag "$NPM_TAG" --dry-run
 
     - name: Publish NuGet Packages
       if: github.event_name == 'release'
@@ -153,4 +155,5 @@ jobs:
 
     - name: Publish NPM Package
       if: github.event_name == 'release'
-      run: npm publish ./packages/*.tgz --access public --ignore-scripts
+      shell: bash
+      run: npm publish ./packages/*.tgz --access public --ignore-scripts --tag "$NPM_TAG"

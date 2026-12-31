@@ -64,13 +64,13 @@ namespace SignalR.Proximity.Hosting
 
         protected static ConnectionTarget ReadTarget(ScopeDefinitionBase? scope) => scope?.Request switch
         {
-            "Notify.All" => ConnectionTarget.Everyone,
-            "Notify.User" when scope.Argument is { } user => ConnectionTarget.Users(new[] { user }),
-            "Notify.Users" when IsList(scope.Arguments) => ConnectionTarget.Users(scope.Arguments!),
-            "Notify.Group" when scope.Argument is { } group => ConnectionTarget.Groups(new[] { group }),
-            "Notify.Groups" when IsList(scope.Arguments) => ConnectionTarget.Groups(scope.Arguments!),
-            "Notify.Client" when scope.Argument is { } client => ConnectionTarget.Clients(new[] { client }),
-            "Notify.Clients" when IsList(scope.Arguments) => ConnectionTarget.Clients(scope.Arguments!),
+            NotifierScopeDefinition.TargetAll => ConnectionTarget.Everyone,
+            NotifierScopeDefinition.TargetUser when scope.Argument is { } user => ConnectionTarget.Users(new[] { user }),
+            NotifierScopeDefinition.TargetUsers when IsList(scope.Arguments) => ConnectionTarget.Users(scope.Arguments!),
+            NotifierScopeDefinition.TargetGroup when scope.Argument is { } group => ConnectionTarget.Groups(new[] { group }),
+            NotifierScopeDefinition.TargetGroups when IsList(scope.Arguments) => ConnectionTarget.Groups(scope.Arguments!),
+            NotifierScopeDefinition.TargetClient when scope.Argument is { } client => ConnectionTarget.Clients(new[] { client }),
+            NotifierScopeDefinition.TargetClients when IsList(scope.Arguments) => ConnectionTarget.Clients(scope.Arguments!),
             _ => throw Refuse("this contract targets users, groups, clients or everyone"),
         };
 
@@ -103,6 +103,6 @@ namespace SignalR.Proximity.Hosting
         protected static string KeyOf(string method, params Type[] parameters) =>
             MethodDescriptor.GetMethodKey(typeof(TContract).GetMethod(method, parameters)!);
 
-        protected static HubException Refuse(string reason) => new HubException($"Proximity request refused: {reason}.");
+        protected static HubException Refuse(string reason) => HubExtensions.Refuse(reason);
     }
 }
