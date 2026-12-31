@@ -144,7 +144,7 @@ namespace Microsoft.AspNetCore.Builder
         public static HubEndpointConventionBuilder MapProximityManagement(this IEndpointRouteBuilder builder, Func<HubCallerContext, string?>? readSession = null, Action<IProximityHubBuilder>? configureOptions = null) =>
             builder.InnerMapProximity<ManagementHub, IProximityManagement>(null, ClosedWithItsSession + (p => p.Services.Configure<ProximityHubOptions>(o => o.Session = readSession)) + configureOptions);
 
-        private static readonly Action<IProximityHubBuilder> ClosedWithItsSession = p => p.ConfigureHttpConnection(o => o.CloseOnAuthenticationExpiration = true);
+        private static readonly Action<IProximityHubBuilder> ClosedWithItsSession = p => p.CloseWhenSessionExpires();
 
         private static HubEndpointConventionBuilder InnerMapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration? config, Action<IProximityHubBuilder>? configureOptions)
         where TProximityHub : ProximityHub<TContract>

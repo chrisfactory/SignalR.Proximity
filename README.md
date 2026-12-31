@@ -171,6 +171,30 @@ app.MapProximity<IMyNotificationContract>(p => p
 ```
 When one group of a `JoinGroupsAsync` call is refused, none is joined and the call fails with a `HubException`.
 
+### Security
+By default, a contract is open to anyone who reaches the server. For a contract that is not public:
+```csharp
+app.MapProximity<IAlerts>(p => p
+        .ReceiveOnly()
+        .AllowOrigins("https://app.example")
+        .CloseWhenSessionExpires())
+   .RequireAuthorization();
+```
+| Protection | Without it |
+|---|---|
+| HTTPS | the messages and the session can be read on the way |
+| `RequireAuthorization()` | anyone connects |
+| `ReceiveOnly()` | any client writes to any other |
+| `UseGroupPolicy(...)` | a client joins any group whose name it knows |
+| `AllowOrigins(...)` | a page from another origin opens a connection with the cookie of its visitor: CORS does not apply to WebSockets, and `SameSite` stops neither another port of the same machine nor a subdomain |
+| `CloseWhenSessionExpires()` | a connection goes on receiving after the end of the session that opened it |
+| `IProximityManagement`, below | the connections stay open after a sign-out |
+
+- **`AllowOrigins`** answers 403 to the other origins, on the negotiation and on every transport. List every origin that serves your pages, that of the hub included. Programs that are not browsers send no origin: only an authorization stops them. A page from another origin needs CORS as well.
+- **`CloseWhenSessionExpires`** needs an authentication that tells when it expires, as cookies and JWT do. The client comes back by itself when the session has been renewed, and is refused otherwise. A cookie that slides does not extend a connection already open: it is closed at the first date, then comes back with the new cookie.
+- Neither applies to the local connections of the program. Nothing was tried with Azure SignalR Service, where the pages connect to the service and not to your server.
+- **When the content is sensitive, send only an identifier**, and let the receiver ask your API for the rest: it checks the rights of the moment.
+
 ### Monitoring and managing the connections
 Two contracts are like the others, but about the connections themselves: their hubs do what they are asked instead of passing it on. Map the ones you need, each with its own authorization of ASP.NET Core:
 ```csharp

@@ -22,6 +22,9 @@ namespace SignalR.Proximity.Hosting
 
         public Func<ProximityGroupRequest, ValueTask<bool>>? GroupPolicy { get; set; }
 
+        /// <summary>The origins whose pages may connect. Null when every origin may.</summary>
+        public AllowedOrigins? Origins { get; set; }
+
         /// <summary>Gives the session of a connection. Only for the hub of <see cref="IProximityManagement"/>.</summary>
         public Func<HubCallerContext, string?>? Session { get; set; }
     }

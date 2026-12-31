@@ -19,6 +19,14 @@ app.MapProximity<IChat>(p => p
    .RequireAuthorization();
 ```
 
+Also refuse the pages of other origins, and close the connections whose session has expired:
+```csharp
+app.MapProximity<IChat>(p => p
+        .AllowOrigins("https://app.example")
+        .CloseWhenSessionExpires())
+   .RequireAuthorization();
+```
+
 Two more contracts show the connections of the clients, and cut them after a sign-out for instance. Each has its own authorization:
 ```csharp
 app.MapProximityMonitoring().RequireAuthorization("CanMonitor");
