@@ -125,7 +125,8 @@ public class ConnectionsHubTests
             await program.Notifier.ToAll().NotifyAndWaitAsync(c => c.List());
         await coming;
 
-        await Eventually.TrueAsync(() => follower.Seen.Count(e => e.EndsWith("leaves")) == 32);
+        // 40 arrivals and 32 departures: the last arrivals may still be on their way when the last departure is seen.
+        await Eventually.TrueAsync(() => follower.Seen.Count == 72);
         var open = follower.Open.Keys.ToHashSet();
         await program.Notifier.ToAll().NotifyAndWaitAsync(c => c.List());
         await Eventually.TrueAsync(() => follower.Lists.Last().Length == 8);

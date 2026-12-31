@@ -96,10 +96,11 @@ public sealed class SeveralServersTests : IAsyncLifetime
         await Eventually.TrueAsync(() => _atAda.Received.Length == For("ada").Length && _atBob.Received.Length == For("bob").Length
             && _atProgram.Received.Length == For("program").Length && _page.Received.Length == For("page").Length);
         await Task.Delay(Eventually.Quiet);
-        Assert.Equal(For("ada"), _atAda.Received);
-        Assert.Equal(For("bob"), _atBob.Received);
-        Assert.Equal(For("program"), _atProgram.Received);
-        Assert.Equal(For("page"), AtPage());
+        // Redis keeps the order of one target, not the one between two targets.
+        Assert.Equal(For("ada"), _atAda.Received.Order());
+        Assert.Equal(For("bob"), _atBob.Received.Order());
+        Assert.Equal(For("program"), _atProgram.Received.Order());
+        Assert.Equal(For("page"), AtPage().Order());
     }
 
     [RedisFact]
@@ -114,7 +115,7 @@ public sealed class SeveralServersTests : IAsyncLifetime
         Assert.Equal(texts, _atBob.Received);
     }
 
-    private static async Task CutAsync(TestServer server, Func<INotifier<IProximityManagement>, INotifierCaller<IProximityManagement>> to, params string[] contracts)
+    internal static async Task CutAsync(TestServer server, Func<INotifier<IProximityManagement>, INotifierCaller<IProximityManagement>> to, params string[] contracts)
     {
         var management = server.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityManagement>();
         Assert.True(await management.StartAsync());
@@ -165,13 +166,162 @@ public sealed class SeveralServersTests : IAsyncLifetime
     }
 
     [RedisFact]
-    public async Task No_client_reaches_what_the_servers_tell_each_other()
+    public void No_client_reaches_what_the_servers_tell_each_other() =>
+        Assert.DoesNotContain(_first.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints.SelectMany(e => e.Metadata).OfType<HubMetadata>(), m => m.HubType.Name.Contains("ServerCuts"));
+}
+
+/// <summary>Two servers of an application that sets SignalR in its own way.</summary>
+public sealed class SharedCutsSettingsTests
+{
+    private readonly string _channel = $"proximity-{Guid.NewGuid():N}";
+
+    private Task<TestServer> StartAsync(string address, Action<ISignalRServerBuilder>? signalR = null, ILoggerProvider? logs = null) => TestServer.StartAsync(e =>
     {
-        using var http = new HttpClient();
+        e.MapProximity<ITestContract>();
+        e.MapProximityManagement();
+    }, s =>
+    {
+        var builder = s.AddSignalR().AddStackExchangeRedis(address, o => o.Configuration.ChannelPrefix = StackExchange.Redis.RedisChannel.Literal(_channel));
+        signalR?.Invoke(builder);
+        IServiceCollectionExtensions.AddProximity(s, (_, p) => p.AddLocalEndPoint());
+    }, logs: logs);
 
-        var answer = await http.PostAsync($"{_first.Url}/proximity/server-cuts/negotiate", null);
+    /// <summary>Asks one server to cut a client of the other.</summary>
+    private static async Task AssertCutsAsync(TestServer asked, TestServer other, Action<IProximityEndPointBuilder>? client = null)
+    {
+        var ada = await other.ConnectAsync<ITestContract>("ada", client);
+        await SeveralServersTests.CutAsync(asked, n => n.ToUsers("ada"));
+        await Eventually.TrueAsync(() => ada.State == HubConnectionState.Disconnected, "The client of the other server is not cut.");
+    }
 
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, answer.StatusCode);
+    [RedisTheory]
+    [InlineData("messagepack")]
+    [InlineData("json", "messagepack")]
+    [InlineData("messagepack", "json")]
+    [InlineData("newtonsoft")]
+    public async Task Any_protocol(params string[] protocols)
+    {
+        void Set(ISignalRServerBuilder b)
+        {
+            if (protocols[0] == "newtonsoft")
+                b.AddNewtonsoftJsonProtocol();
+            else
+                b.AddMessagePackProtocol().Services.Configure<HubOptions>(o => o.SupportedProtocols = [.. protocols]);
+        }
+        await using var first = await StartAsync(RedisFactAttribute.Address!, Set);
+        await using var second = await StartAsync(RedisFactAttribute.Address!, Set);
+        void Speak(IProximityEndPointBuilder b) { if (protocols[0] == "messagepack") b.ConfigureHubConnectionBuilder(h => h.AddMessagePackProtocol()); }
+
+        await AssertCutsAsync(first, second, Speak);
+        await AssertCutsAsync(second, first, Speak);
+    }
+
+    private sealed class OnlyKnownUsers : IHubFilter
+    {
+        public Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next) =>
+            context.Context.UserIdentifier is { Length: > 0 } ? next(context) : throw new HubException("anonymous");
+    }
+
+    [RedisFact]
+    public async Task A_filter_that_refuses_anonymous_connections_changes_nothing()
+    {
+        var logs = new SendingTests.AllLogs();
+        void Set(ISignalRServerBuilder b) => b.Services.Configure<HubOptions>(o => o.AddFilter(new OnlyKnownUsers()));
+        await using var first = await StartAsync(RedisFactAttribute.Address!, Set, logs);
+        await using var second = await StartAsync(RedisFactAttribute.Address!, Set, logs);
+        Assert.Empty(logs.Problems);
+
+        var ada = await second.ConnectAsync<ITestContract>("ada");
+        var management = first.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityManagement>(o => o.Headers["username"] = "operator");
+        Assert.True(await management.StartAsync());
+        await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.Disconnect());
+
+        await Eventually.TrueAsync(() => ada.State == HubConnectionState.Disconnected);
+    }
+
+    /// <summary>With abortConnect=false, SignalR may believe that it listens to everyone although it does not.</summary>
+    [RedisTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_server_that_starts_while_Redis_is_down_hears_the_others_once_it_is_back(bool abortConnect)
+    {
+        await using var link = new RedisLink(RedisFactAttribute.Address!);
+        var logs = new SendingTests.AllLogs();
+        var starting = StartAsync($"{link.Address},abortConnect={abortConnect},connectTimeout=500,asyncTimeout=500,syncTimeout=500", logs: logs);
+        await using var second = await starting;
+        Assert.Contains(logs.Problems, p => p.Contains("does not hear the others yet"));
+
+        link.Open();
+        await using var first = await StartAsync(RedisFactAttribute.Address!);
+
+        // It tries again every five seconds.
+        for (var attempt = 0; ; attempt++)
+        {
+            Assert.True(attempt < 40, "The server never hears the others.");
+            await Task.Delay(300);
+            // Its own clients are refused too until it finds Redis again.
+            var ada = second.Connect<ITestContract>("ada");
+            if (!await ada.StartAsync()) continue;
+            await SeveralServersTests.CutAsync(first, n => n.ToUsers("ada"));
+            await Task.Delay(300);
+            if (ada.State == HubConnectionState.Disconnected) break;
+            await ada.StopAsync();
+        }
+    }
+
+    /// <summary>Redis as a server sees it, that can be absent.</summary>
+    private sealed class RedisLink : IAsyncDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+        private readonly string[] _redis;
+        private readonly int _port;
+
+        public RedisLink(string redis)
+        {
+            _redis = redis.Split(':');
+            _listener.Start();
+            _port = ((System.Net.IPEndPoint)_listener.LocalEndpoint).Port;
+            _listener.Stop();
+        }
+
+        public string Address => $"127.0.0.1:{_port}";
+
+        public void Open()
+        {
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, _port);
+            listener.Start();
+            _open = listener;
+            _ = AcceptAsync(listener);
+        }
+
+        private System.Net.Sockets.TcpListener? _open;
+
+        private async Task AcceptAsync(System.Net.Sockets.TcpListener listener)
+        {
+            try
+            {
+                while (true)
+                    _ = CarryAsync(await listener.AcceptTcpClientAsync());
+            }
+            catch (Exception) when (_open == null) { }
+        }
+
+        private async Task CarryAsync(System.Net.Sockets.TcpClient server)
+        {
+            using var _ = server;
+            using var redis = new System.Net.Sockets.TcpClient();
+            await redis.ConnectAsync(_redis[0], int.Parse(_redis[1]));
+            await Task.WhenAny(server.GetStream().CopyToAsync(redis.GetStream()), redis.GetStream().CopyToAsync(server.GetStream()));
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            var open = _open;
+            _open = null;
+            open?.Dispose();
+            _listener.Dispose();
+            return ValueTask.CompletedTask;
+        }
     }
 }
 
@@ -191,12 +341,13 @@ public class SharedCutsTests
     /// <summary>Cannot tell the other servers.</summary>
     private sealed class Broken<THub>(ILogger<DefaultHubLifetimeManager<THub>> logger) : Backplane<THub>(logger) where THub : Hub
     {
-        public override Task SendAllExceptAsync(string n, object?[] a, IReadOnlyList<string> e, CancellationToken t = default) => Task.FromException(new TimeoutException("no backplane"));
+        public override Task SendGroupAsync(string g, string n, object?[] a, CancellationToken t = default) => Task.FromException(new TimeoutException("no backplane"));
     }
 
     /// <summary>Accepts nobody: as a Redis that is down when the application starts.</summary>
     private sealed class Down<THub>(ILogger<DefaultHubLifetimeManager<THub>> logger) : Backplane<THub>(logger) where THub : Hub
     {
+        public override Task SendGroupAsync(string g, string n, object?[] a, CancellationToken t = default) => Task.FromException(new TimeoutException("no backplane"));
         public override Task OnConnectedAsync(HubConnectionContext c) => typeof(THub).Name == "ServerCutsHub" ? Task.FromException(new TimeoutException("no backplane")) : base.OnConnectedAsync(c);
     }
 

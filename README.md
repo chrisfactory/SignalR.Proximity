@@ -103,6 +103,8 @@ Without any logger, they go to `System.Diagnostics.Trace`. `StopAsync` first sen
 
 Messages follow each other without waiting for the answer of the server, up to 100 notifications at a time. When the server refuses one call of an action, the others are sent all the same. Two options of SignalR on the server matter here: raising `MaximumParallelInvocationsPerClient` loses the order, and `MaximumReceiveMessageSize`, 32 KB by default, cuts a remote client that sends a larger message. Local connections have no such limit.
 
+With several servers linked by Redis, the order is kept for one target. Two messages sent to different targets, a user then everyone for instance, may cross.
+
 ## Receiving
 ```csharp
 public class Inbox : IMyNotificationContract
@@ -244,7 +246,9 @@ For both:
 - **When people sign in with a cookie, add `AllowOrigins`**, as for any other contract: `MapProximityManagement(p => p.AllowOrigins("https://admin.example"))`. Otherwise a page from another origin acts with the rights of its visitor.
 - **Without an authorization, only the program of the hub is accepted.** With one, whoever is accepted sees, or disconnects, anybody.
 - **The connections to these two hubs are neither shown nor cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are neither shown nor cut either.
-- **With several servers that share their messages**, through Redis for instance, a disconnection asked on one reaches them all. `NotifyAndWaitAsync` ends once the server that is asked is done and has told the others, and throws when it could not tell them. Applications that share a Redis need their own `ChannelPrefix`, as for any message of SignalR.
+- **With several servers that share their messages**, through Redis for instance, a disconnection asked on one is passed on to the others. `NotifyAndWaitAsync` ends once the server that is asked is done and has told the others. It throws, after ten seconds at most, when it could not tell them. A server that has itself lost Redis at that moment misses the disconnection, and nobody is told: refusing the old session, as above, is what protects. When Redis is down, an application takes up to five seconds more to start.
+- **Applications that share a Redis each need their own `ChannelPrefix`.** Otherwise a disconnection asked in one also reaches the users of the same name in the others, even when they have no contract in common.
+- **A contract is named to a server that maps it**: `Disconnect(contracts)` is refused by a server that does not know the contract, even when another one does.
 - **The list and the changes only concern the server that is asked.** Ask each one. So do the disconnections without such a link between the servers, and with Azure SignalR Service.
 - `ReceiveOnly(except: ...)` applies to them as to the others: it restricts what an accepted client may ask.
 - A screen too slow to follow is closed after 10,000 waiting messages. It comes back by itself: ask the list again in `OnConnected`, as above.
