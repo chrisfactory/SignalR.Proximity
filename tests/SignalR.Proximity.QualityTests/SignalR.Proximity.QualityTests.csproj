@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Memory, load and speed. Apart from the other tests, to keep them fast, and one at a time: they measure the whole process. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>SignalR.Proximity.Tests</RootNamespace>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SignalR.Proximity.Hosting\SignalR.Proximity.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\SignalR.Proximity\SignalR.Proximity.csproj" />
+    <ProjectReference Include="..\SignalR.Proximity.Tests.Contracts\SignalR.Proximity.Tests.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\SignalR.Proximity.Tests\TestServer.cs;..\SignalR.Proximity.Tests\Eventually.cs;..\SignalR.Proximity.Tests\TextReceiver.cs;..\SignalR.Proximity.Tests\Repository.cs" LinkBase="Shared" />
+    <AssemblyMetadata Include="InteropDirectory" Value="$(MSBuildProjectDirectory)\..\interop" />
+  </ItemGroup>
+
+</Project>
