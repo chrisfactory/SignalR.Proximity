@@ -118,6 +118,7 @@ namespace Microsoft.AspNetCore.Builder
         /// <remarks>
         /// Whoever is accepted sees who is connected: give it an authorization of ASP.NET Core,
         /// as in <c>MapProximityMonitoring().RequireAuthorization("policy")</c>. Without one, only the local connections of this program are accepted.
+        /// When people sign in with a cookie, add <c>AllowOrigins</c> too, or a page from another origin acts with the rights of its visitor.
         /// A connection to this hub is closed when its authentication expires.
         /// </remarks>
         /// <param name="builder">The endpoint route builder.</param>
@@ -132,6 +133,7 @@ namespace Microsoft.AspNetCore.Builder
         /// <remarks>
         /// Whoever is accepted can disconnect anybody: give it an authorization of ASP.NET Core,
         /// as in <c>MapProximityManagement().RequireAuthorization("policy")</c>. Without one, only the local connections of this program are accepted.
+        /// When people sign in with a cookie, add <c>AllowOrigins</c> too, or a page from another origin acts with the rights of its visitor.
         /// A connection to this hub is closed when its authentication expires.
         /// </remarks>
         /// <param name="builder">The endpoint route builder.</param>

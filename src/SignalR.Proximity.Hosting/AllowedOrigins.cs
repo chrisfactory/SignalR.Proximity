@@ -1,8 +1,6 @@
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace SignalR.Proximity.Hosting
 {
@@ -13,24 +11,11 @@ namespace SignalR.Proximity.Hosting
 
         public void Add(string origin) => _origins.Add(AsSentByBrowsers(origin));
 
-        /// <summary>Guards every request of an endpoint: the negotiation as well as each transport.</summary>
-        public void Guard(EndpointBuilder endpoint)
-        {
-            var next = endpoint.RequestDelegate ?? throw new InvalidOperationException($"{endpoint.DisplayName} has nothing to guard.");
-            endpoint.RequestDelegate = context => Accepts(context.Request) ? next(context) : RefuseAsync(context.Response);
-        }
-
         // A browser always tells the origin when it opens a WebSocket, or negotiates. Other programs do not have any, and could lie.
-        private bool Accepts(HttpRequest request)
+        public bool Accepts(HttpRequest request)
         {
             var origin = request.Headers.Origin;
             return origin.Count == 0 || (origin.Count == 1 && _origins.Contains(origin[0]!));
-        }
-
-        private static Task RefuseAsync(HttpResponse response)
-        {
-            response.StatusCode = StatusCodes.Status403Forbidden;
-            return response.WriteAsync("This origin is not in AllowOrigins.");
         }
 
         private static string AsSentByBrowsers(string origin)

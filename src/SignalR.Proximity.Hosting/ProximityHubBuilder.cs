@@ -34,14 +34,11 @@ namespace SignalR.Proximity.Hosting
             var pattern = patternProvider.GetPattern();
             var options = provider.GetRequiredService<IOptions<ProximityHubOptions>>().Value;
             _registry.Add<TProximityHub, TContract>(pattern, options);
-            var endpoint = endPointBuilder.MapHub<TProximityHub>(pattern, o =>
+            return endPointBuilder.MapHub<TProximityHub>(pattern, o =>
             {
                 foreach (var configure in httpOptions)
                     configure(o);
             }).WithMetadata(options);
-            if (options.Origins != null)
-                endpoint.Add(options.Origins.Guard);
-            return endpoint;
         }
     }
 }

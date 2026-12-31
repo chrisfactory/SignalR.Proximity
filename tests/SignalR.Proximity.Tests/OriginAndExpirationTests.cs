@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Matching;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -39,13 +40,13 @@ public class OriginAndExpirationTests
         using var http = new HttpClient();
         var url = server.Url + Path<ITestContract>();
 
-        Task<HttpResponseMessage> SendAsync(HttpMethod method, string address, string? origin, string? accept = null)
+        async Task<HttpResponseMessage> SendAsync(HttpMethod method, string address, string origin, string accept = "*/*")
         {
-            var request = new HttpRequestMessage(method, address);
-            if (origin != null) request.Headers.Add("Origin", origin);
-            if (accept != null) request.Headers.Add("Accept", accept);
+            using var request = new HttpRequestMessage(method, address);
+            request.Headers.Add("Origin", origin);
+            request.Headers.Add("Accept", accept);
             if (method == HttpMethod.Post) request.Content = new StringContent("");
-            return http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         }
         async Task<string> NegotiateAsync()
         {
@@ -62,7 +63,7 @@ public class OriginAndExpirationTests
 
         // Even with the token of a connection that an allowed page has negotiated.
         var id = await NegotiateAsync();
-        foreach (var (method, accept) in new[] { (HttpMethod.Get, "text/event-stream"), (HttpMethod.Get, null), (HttpMethod.Post, null), (HttpMethod.Delete, (string?)null) })
+        foreach (var (method, accept) in new[] { (HttpMethod.Get, "text/event-stream"), (HttpMethod.Get, "*/*"), (HttpMethod.Post, "*/*"), (HttpMethod.Delete, "*/*") })
         {
             using var answer = await SendAsync(method, $"{url}?id={id}", Foreign, accept);
             Assert.True(answer.StatusCode == HttpStatusCode.Forbidden, $"{method} {accept}: {answer.StatusCode}");
@@ -146,6 +147,36 @@ public class OriginAndExpirationTests
         Assert.Equal(HttpStatusCode.SwitchingProtocols, await OpenWebSocketAsync(url));
     }
 
+    /// <summary>Azure SignalR answers the negotiation itself: its SDK replaces the endpoint this way, and only keeps the metadata.</summary>
+    [Fact]
+    public async Task A_negotiation_replaced_while_routing_is_still_guarded()
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(p => p.AllowOrigins(Allowed)), s =>
+            s.AddSingleton<MatcherPolicy, HostedNegotiation>());
+        using var http = new HttpClient();
+
+        foreach (var (origin, expected) in new[] { (Allowed, HttpStatusCode.OK), (Foreign, HttpStatusCode.Forbidden) })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, server.Url + Path<ITestContract>() + "/negotiate");
+            request.Headers.Add("Origin", origin);
+            using var answer = await http.SendAsync(request);
+            Assert.Equal(expected, answer.StatusCode);
+            Assert.Equal(origin == Allowed, (await answer.Content.ReadAsStringAsync()).Contains("hosted"));
+        }
+    }
+
+    private sealed class HostedNegotiation : MatcherPolicy, IEndpointSelectorPolicy
+    {
+        public override int Order => 1;
+        public bool AppliesToEndpoints(IReadOnlyList<Endpoint> endpoints) => endpoints.Any(e => e.Metadata.GetMetadata<NegotiateMetadata>() != null);
+        public Task ApplyAsync(HttpContext httpContext, CandidateSet candidates)
+        {
+            for (var i = 0; i < candidates.Count; i++)
+                candidates.ReplaceEndpoint(i, new Endpoint(c => c.Response.WriteAsync("hosted"), candidates[i].Endpoint.Metadata, "hosted"), candidates[i].Values);
+            return Task.CompletedTask;
+        }
+    }
+
     [Fact]
     public async Task The_hubs_about_the_connections_can_be_restricted_too()
     {
@@ -190,9 +221,11 @@ public class OriginAndExpirationTests
     /// <summary>The sessions of the application: one expiration for everybody.</summary>
     private sealed class Sessions
     {
-        private long _expires;
+        private long _expires = In(600).UtcTicks;   // short only once the server is there
         public DateTimeOffset Expires { get => new(Interlocked.Read(ref _expires), TimeSpan.Zero); set => Interlocked.Exchange(ref _expires, value.UtcTicks); }
         public bool TellExpiration { get; init; } = true;
+        /// <summary>Goes on accepting an expired session, as JwtBearer does for five minutes.</summary>
+        public bool Tolerant { get; init; }
     }
 
     private sealed class SessionAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, Sessions sessions)
@@ -201,7 +234,7 @@ public class OriginAndExpirationTests
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var expires = sessions.Expires;
-            if (expires <= DateTimeOffset.UtcNow)
+            if (expires <= DateTimeOffset.UtcNow && !sessions.Tolerant)
                 return Task.FromResult(AuthenticateResult.Fail("expired"));
             var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "ada")], Scheme.Name));
             var properties = new AuthenticationProperties { ExpiresUtc = sessions.TellExpiration ? expires : null };
@@ -228,11 +261,17 @@ public class OriginAndExpirationTests
         return program;
     }
 
-    [Theory]
-    [MemberData(nameof(Transports))]
-    public async Task A_connection_ends_with_its_session(HttpTransportType transport)
+    public static TheoryData<HttpTransportType, bool> TransportsAndTolerance => new()
     {
-        var sessions = new Sessions { Expires = In(2) };
+        { HttpTransportType.WebSockets, false }, { HttpTransportType.ServerSentEvents, false }, { HttpTransportType.LongPolling, false },
+        { HttpTransportType.WebSockets, true }, { HttpTransportType.ServerSentEvents, true }, { HttpTransportType.LongPolling, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(TransportsAndTolerance))]
+    public async Task A_connection_ends_with_its_session(HttpTransportType transport, bool tolerant)
+    {
+        var sessions = new Sessions { Tolerant = tolerant };
         await using var server = await StartAsync(sessions, p => p.CloseWhenSessionExpires());
         var program = await ProgramAsync(server);
         var refusals = new List<int?>();
@@ -240,6 +279,7 @@ public class OriginAndExpirationTests
         var client = server.Connect<ITestContract>("ada", b => b.KeepConnected(TimeSpan.FromMilliseconds(100)), o => o.Transports = transport);
         client.OnRefused(r => { lock (refusals) refusals.Add((int?)r.StatusCode); });
         client.Client.Attach(receiver);
+        sessions.Expires = In(2);
         Assert.True(await client.StartAsync());
         await program.Notifier.ToAll().NotifyAndWaitAsync(c => c.Text("before"));
         await Eventually.TrueAsync(() => receiver.Received is ["before"]);
@@ -258,12 +298,13 @@ public class OriginAndExpirationTests
     [MemberData(nameof(Transports))]
     public async Task A_client_comes_back_when_its_session_was_renewed(HttpTransportType transport)
     {
-        var sessions = new Sessions { Expires = In(2) };
+        var sessions = new Sessions();
         await using var server = await StartAsync(sessions, p => p.CloseWhenSessionExpires());
         var program = await ProgramAsync(server);
         var receiver = new TextReceiver();
         var client = server.Connect<ITestContract>("ada", b => b.UseRetryPolicy(Retry), o => o.Transports = transport);
         client.Client.Attach(receiver);
+        sessions.Expires = In(2);
         Assert.True(await client.StartAsync());
         await client.Client.JoinGroupsAsync("red");
         var first = client.ConnectionId;
@@ -284,10 +325,12 @@ public class OriginAndExpirationTests
     [InlineData(false)]
     public async Task A_page_follows_its_session(bool renewed)
     {
-        var sessions = new Sessions { Expires = In(3) };
+        var sessions = new Sessions();
         await using var server = await StartAsync(sessions, p => p.CloseWhenSessionExpires());
         var program = await ProgramAsync(server);
-        await using var page = await NodeClient.StartAsync(server.Url, keepConnected: true);
+        await using var page = await NodeClient.StartAsync(server.Url, keepConnected: true, waits: true);
+        sessions.Expires = In(2);
+        await page.GetAsync("start");
         await Eventually.TrueAsync(() => page.Named("connected").Length == 1);
 
         if (renewed)
@@ -314,10 +357,11 @@ public class OriginAndExpirationTests
     [InlineData(true, false)]   // an authentication that never tells when it expires
     public async Task Otherwise_a_connection_outlives_its_session(bool closes, bool tellExpiration)
     {
-        var sessions = new Sessions { Expires = In(1.5), TellExpiration = tellExpiration };
+        var sessions = new Sessions { TellExpiration = tellExpiration };
         await using var server = await StartAsync(sessions, p => { if (closes) p.CloseWhenSessionExpires(); });
         var program = await ProgramAsync(server);
         var receiver = new TextReceiver();
+        sessions.Expires = In(1.5);
         var client = await server.ConnectAsync<ITestContract>("ada");
         client.Client.Attach(receiver);
 
@@ -340,6 +384,7 @@ public class OriginAndExpirationTests
             s.AddAuthentication("Cookies").AddCookie("Cookies", o =>
             {
                 o.ExpireTimeSpan = TimeSpan.FromSeconds(3);
+                o.SlidingExpiration = false;
                 o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
             });
             s.AddAuthorization();

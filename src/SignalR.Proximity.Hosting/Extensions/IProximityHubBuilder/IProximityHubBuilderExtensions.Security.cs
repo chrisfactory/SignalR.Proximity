@@ -35,11 +35,14 @@ namespace SignalR.Proximity.Hosting
         /// </summary>
         /// <remarks>
         /// The client comes back by itself when the session has been renewed in the meantime, and is refused otherwise.
-        /// It needs an authentication that tells when it expires, as cookies and JWT do.
+        /// It needs an authentication that tells when it expires, as cookies and JWT do. The date is strict: the tolerance of JwtBearer, five minutes, does not extend it.
         /// </remarks>
         /// <param name="builder">The builder.</param>
         /// <returns>The builder.</returns>
-        public static IProximityHubBuilder CloseWhenSessionExpires(this IProximityHubBuilder builder) =>
-            builder.ConfigureHttpConnection(o => o.CloseOnAuthenticationExpiration = true);
+        public static IProximityHubBuilder CloseWhenSessionExpires(this IProximityHubBuilder builder)
+        {
+            builder.Services.Configure<ProximityHubOptions>(o => o.RefusesExpiredSessions = true);
+            return builder.ConfigureHttpConnection(o => o.CloseOnAuthenticationExpiration = true);
+        }
     }
 }
