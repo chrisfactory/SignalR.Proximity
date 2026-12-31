@@ -96,10 +96,11 @@ public sealed class SeveralServersTests : IAsyncLifetime
         await Eventually.TrueAsync(() => _atAda.Received.Length == For("ada").Length && _atBob.Received.Length == For("bob").Length
             && _atProgram.Received.Length == For("program").Length && _page.Received.Length == For("page").Length);
         await Task.Delay(Eventually.Quiet);
-        Assert.Equal(For("ada"), _atAda.Received);
-        Assert.Equal(For("bob"), _atBob.Received);
-        Assert.Equal(For("program"), _atProgram.Received);
-        Assert.Equal(For("page"), AtPage());
+        // Redis keeps the order of one target, not the one between two targets.
+        Assert.Equal(For("ada"), _atAda.Received.Order());
+        Assert.Equal(For("bob"), _atBob.Received.Order());
+        Assert.Equal(For("program"), _atProgram.Received.Order());
+        Assert.Equal(For("page"), AtPage().Order());
     }
 
     [RedisFact]

@@ -103,6 +103,8 @@ Without any logger, they go to `System.Diagnostics.Trace`. `StopAsync` first sen
 
 Messages follow each other without waiting for the answer of the server, up to 100 notifications at a time. When the server refuses one call of an action, the others are sent all the same. Two options of SignalR on the server matter here: raising `MaximumParallelInvocationsPerClient` loses the order, and `MaximumReceiveMessageSize`, 32 KB by default, cuts a remote client that sends a larger message. Local connections have no such limit.
 
+With several servers linked by Redis, the order is kept for one target. Two messages sent to different targets, a user then everyone for instance, may cross.
+
 ## Receiving
 ```csharp
 public class Inbox : IMyNotificationContract
