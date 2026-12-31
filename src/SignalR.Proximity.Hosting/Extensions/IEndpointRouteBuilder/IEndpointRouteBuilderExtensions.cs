@@ -118,6 +118,7 @@ namespace Microsoft.AspNetCore.Builder
         /// <remarks>
         /// Whoever is accepted sees who is connected: give it an authorization of ASP.NET Core,
         /// as in <c>MapProximityMonitoring().RequireAuthorization("policy")</c>. Without one, only the local connections of this program are accepted.
+        /// When people sign in with a cookie, add <c>AllowOrigins</c> too, or a page from another origin acts with the rights of its visitor.
         /// A connection to this hub is closed when its authentication expires.
         /// </remarks>
         /// <param name="builder">The endpoint route builder.</param>
@@ -132,6 +133,7 @@ namespace Microsoft.AspNetCore.Builder
         /// <remarks>
         /// Whoever is accepted can disconnect anybody: give it an authorization of ASP.NET Core,
         /// as in <c>MapProximityManagement().RequireAuthorization("policy")</c>. Without one, only the local connections of this program are accepted.
+        /// When people sign in with a cookie, add <c>AllowOrigins</c> too, or a page from another origin acts with the rights of its visitor.
         /// A connection to this hub is closed when its authentication expires.
         /// </remarks>
         /// <param name="builder">The endpoint route builder.</param>
@@ -144,7 +146,7 @@ namespace Microsoft.AspNetCore.Builder
         public static HubEndpointConventionBuilder MapProximityManagement(this IEndpointRouteBuilder builder, Func<HubCallerContext, string?>? readSession = null, Action<IProximityHubBuilder>? configureOptions = null) =>
             builder.InnerMapProximity<ManagementHub, IProximityManagement>(null, ClosedWithItsSession + (p => p.Services.Configure<ProximityHubOptions>(o => o.Session = readSession)) + configureOptions);
 
-        private static readonly Action<IProximityHubBuilder> ClosedWithItsSession = p => p.ConfigureHttpConnection(o => o.CloseOnAuthenticationExpiration = true);
+        private static readonly Action<IProximityHubBuilder> ClosedWithItsSession = p => p.CloseWhenSessionExpires();
 
         private static HubEndpointConventionBuilder InnerMapProximity<TProximityHub, TContract>(this IEndpointRouteBuilder builder, IConfiguration? config, Action<IProximityHubBuilder>? configureOptions)
         where TProximityHub : ProximityHub<TContract>

@@ -171,6 +171,30 @@ app.MapProximity<IMyNotificationContract>(p => p
 ```
 When one group of a `JoinGroupsAsync` call is refused, none is joined and the call fails with a `HubException`.
 
+### Security
+By default, a contract is open to anyone who reaches the server. For a contract that is not public:
+```csharp
+app.MapProximity<IAlerts>(p => p
+        .ReceiveOnly()
+        .AllowOrigins("https://app.example")
+        .CloseWhenSessionExpires())
+   .RequireAuthorization();
+```
+| Protection | Without it |
+|---|---|
+| HTTPS | the messages and the session can be read on the way |
+| `RequireAuthorization()` | anyone connects |
+| `ReceiveOnly()` | any client writes to any other |
+| `UseGroupPolicy(...)` | a client joins any group whose name it knows |
+| `AllowOrigins(...)` | a page from another origin opens a connection with the cookie of its visitor: CORS does not apply to WebSockets, and `SameSite` stops neither another port of the same machine nor a subdomain |
+| `CloseWhenSessionExpires()` | a connection goes on receiving after the end of the session that opened it |
+| `IProximityManagement`, below | the connections stay open after a sign-out |
+
+- **`AllowOrigins`** answers 403 to the other origins, on the negotiation and on every transport. List every origin that serves your pages, that of the hub included. Programs that are not browsers send no origin: only an authorization stops them. A page from another origin needs CORS as well: call `UseCors` before `UseAuthorization`.
+- **`CloseWhenSessionExpires`** needs an authentication that tells when it expires, as cookies and JWT do. The client comes back by itself when the session has been renewed, and is refused otherwise. The date is strict: the five minutes of tolerance of `JwtBearer` do not extend it. A cookie that slides does not extend a connection already open: it is closed at the first date, then comes back with the new cookie.
+- Neither applies to the local connections of the program. Nothing was tried with Azure SignalR Service, where only the negotiation reaches your server: `AllowOrigins` is checked there, but do not rely on `CloseWhenSessionExpires`.
+- **When the content is sensitive, send only an identifier**, and let the receiver ask your API for the rest: it checks the rights of the moment.
+
 ### Monitoring and managing the connections
 Two contracts are like the others, but about the connections themselves: their hubs do what they are asked instead of passing it on. Map the ones you need, each with its own authorization of ASP.NET Core:
 ```csharp
@@ -220,6 +244,7 @@ app.MapProximityManagement(c => c.User?.FindFirst("session")?.Value).RequireAuth
 - **What is sent to a user who is disconnected is lost**, and it is not an error. The work being done for them goes on.
 
 For both:
+- **When people sign in with a cookie, add `AllowOrigins`**, as for any other contract: `MapProximityManagement(configureOptions: p => p.AllowOrigins("https://admin.example"))`. Otherwise a page from another origin acts with the rights of its visitor.
 - **Without an authorization, only the program of the hub is accepted.** With one, whoever is accepted sees, or disconnects, anybody.
 - **The connections to these two hubs are neither shown nor cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are neither shown nor cut either.
 - **The list, the changes and the cuts only concern the server that is asked.** With several servers, ask each one.
