@@ -102,8 +102,17 @@ namespace SignalR.Proximity
         // Those of the end point, then those of the connection.
         private void ConfigureHttpConnection(HttpConnectionOptions options)
         {
+            options.Headers = new LastHeaders(options.Headers);
             foreach (var configure in _configureHttpConnection)
                 configure(options);
+        }
+
+        /// <summary>A header added again takes the new value: a connection may give its own to a header of the end point.</summary>
+        private sealed class LastHeaders : Dictionary<string, string>, IDictionary<string, string>
+        {
+            public LastHeaders(IDictionary<string, string> headers) : base(headers, StringComparer.OrdinalIgnoreCase) { }
+
+            void IDictionary<string, string>.Add(string key, string value) => this[key] = value;
         }
 
         private void ChooseFormat(IHubConnectionBuilder builder)

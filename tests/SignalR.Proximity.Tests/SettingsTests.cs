@@ -25,6 +25,24 @@ public class SettingsTests
     private static IConfiguration Configuration(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
 
+    /// <summary>As the sample of the professor: a name for everyone, then the one of a connection.</summary>
+    [Theory]
+    [InlineData(HubLocation.Local)]
+    [InlineData(HubLocation.Remote)]
+    public async Task A_header_given_twice_takes_the_last_value(HubLocation location)
+    {
+        await using var server = await TestServer.StartAsync(e => e.MapProximity<ITestContract>(), location: location);
+        var sender = await server.ConnectAsync<ITestContract>("staff");
+        var connection = server.Connect<ITestContract>("anonymous", b => b.ConfigureHttpConnection(o => o.Headers.Add("username", "everyone")), o => { o.Headers.Add("username", "nobody"); o.Headers.Add("UserName", "ada"); });
+        var receiver = new TextReceiver();
+        connection.Client.Attach(receiver);
+        Assert.True(await connection.StartAsync());
+
+        await sender.Notifier.ToUsers("ada").NotifyAndWaitAsync(t => t.Text("x"));
+
+        await Eventually.TrueAsync(() => receiver.Received.Length == 1);
+    }
+
     /// <summary>The paths of the hubs that the server maps.</summary>
     private static string[] PathsOf(TestServer server) => [.. server.Services.GetRequiredService<EndpointDataSource>().Endpoints
         .OfType<RouteEndpoint>().Select(e => e.RoutePattern.RawText!).Where(p => !p.EndsWith("/negotiate")).Order()];

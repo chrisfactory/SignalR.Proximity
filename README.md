@@ -371,7 +371,7 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. No more than 10,000 can wait, and `StopAsync` first sends what is left. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
 - `IConnection` has new members, to add to your own implementations and test doubles: `State`, `OnConnected`, `OnStateChanged` and `OnRefused`. So has `INotifierCaller`: `NotifyAsync` with an `async` action, and `NotifyAndWaitAsync`;
 - `IClient.Dettach` is now `Detach`, and does what it says. The class `IProximityBuilderExtentions` is now `IProximityBuilderExtensions`;
-- the settings given to `ConfigureHttpConnection` and `ConfigureHubConnectionBuilder` add up. Only the last call used to count, so a setting given to `Connect` removed the access token of the end point;
+- the settings given to `ConfigureHttpConnection` and `ConfigureHubConnectionBuilder` add up, and a header given twice takes the last value. Only the last call used to count, so a setting given to `Connect` removed the access token of the end point;
 - an end point that does not exist is an `InvalidOperationException` that names it, instead of a `NullReferenceException`;
 - the public class `NotifierDispatchProxy` is gone, and `IProximityHubBuilder<,>.Build()` returns the endpoint;
 - `StartAsync` returns, and `start()` too, once the server can reach the connection, a round trip later than before. The work done in `OnConnectedAsync` of a custom hub is part of this wait;
