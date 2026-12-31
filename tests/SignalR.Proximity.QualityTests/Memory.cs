@@ -13,7 +13,10 @@ internal static class Memory
     /// <summary>
     /// The bytes that each round leaves behind. A leak grows in every window; a cache that fills or a buffer that is kept only grows in some, hence the smallest one.
     /// </summary>
-    public static async Task<double> GrowthAsync(Func<Task> round, int rounds)
+    public static async Task<double> GrowthAsync(Func<Task> round, int rounds) => (await WindowsAsync(round, rounds))[0];
+
+    /// <summary>The bytes that each round leaves behind in each window, the smallest first.</summary>
+    private static async Task<double[]> WindowsAsync(Func<Task> round, int rounds)
     {
         rounds *= Scale;
         async Task<long> RunAsync()
@@ -24,14 +27,15 @@ internal static class Memory
         }
         await RunAsync();
         var before = await RunAsync();
-        var smallest = double.MaxValue;
+        var growths = new double[Windows];
         for (var window = 0; window < Windows; window++)
         {
             var after = await RunAsync();
-            smallest = Math.Min(smallest, (after - before) / (double)rounds);
+            growths[window] = (after - before) / (double)rounds;
             before = after;
         }
-        return smallest;
+        Array.Sort(growths);
+        return growths;
     }
 
     public static async Task AssertStableAsync(ITestOutputHelper output, Func<Task> round, int rounds, int bytes)
@@ -41,10 +45,13 @@ internal static class Memory
         Assert.True(growth <= bytes, $"Each round leaves {growth:F0} bytes behind, {bytes} allowed.");
     }
 
+    /// <summary>What to compare with: the smallest window would be too low, by chance, for a measure that is right.</summary>
+    public static async Task<double> UsualAsync(Func<Task> round, int rounds) => Math.Max(0, (await WindowsAsync(round, rounds))[Windows / 2]);
+
     /// <summary>.NET and SignalR keep something of each network connection, whoever opens it: the library must not keep more.</summary>
     public static async Task AssertNoMoreThanSignalRAsync(ITestOutputHelper output, Func<Task> round, Func<Task> alone, int rounds, int bytes)
     {
-        var reference = Math.Max(0, await GrowthAsync(alone, rounds));
+        var reference = await UsualAsync(alone, rounds);
         var growth = await GrowthAsync(round, rounds);
         output.WriteLine($"{growth:F0} bytes per round, {reference:F0} for SignalR alone, {bytes} more allowed");
         Assert.True(growth <= reference + bytes, $"Each round leaves {growth:F0} bytes behind, {reference:F0} for SignalR alone.");

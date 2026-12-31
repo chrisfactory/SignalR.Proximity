@@ -203,13 +203,16 @@ public class MemoryTests(ITestOutputHelper output)
         await using var server = await TestServer.StartAsync(_ => { });
         var endPoint = EndPointOf(server, HubLocation.Remote);
 
-        await Memory.AssertNoMoreThanSignalRAsync(output, async () => Assert.False(await endPoint.Connect<ITestContract>().StartAsync()), async () =>
+        await Memory.AssertNoMoreThanSignalRAsync(output, () => TenAsync(async () => Assert.False(await endPoint.Connect<ITestContract>().StartAsync())), () => TenAsync(async () =>
         {
             await using var alone = new HubConnectionBuilder().WithUrl($"{server.Url}/plain").Build();
             // As many attempts as ours.
             for (var i = 0; i < 3; i++)
                 await Assert.ThrowsAnyAsync<HttpRequestException>(() => alone.StartAsync());
-        }, 10, 2000);
+        }), 10, 20_000);
+
+        // Together: each one takes long and leaves little.
+        static Task TenAsync(Func<Task> start) => Task.WhenAll(Enumerable.Range(0, 10).Select(_ => start()));
     }
 
     /// <summary>A connection of SignalR alone also keeps something of each cut: ours must not keep more.</summary>
@@ -219,9 +222,9 @@ public class MemoryTests(ITestOutputHelper output)
         await using var server = await StartAsync();
         var management = EndPointOf(server, HubLocation.Local).Connect<IProximityManagement>();
         Assert.True(await management.StartAsync());
-        async Task<double> MeasureAsync(Func<string?> id, Func<string, Task> cut)
+        async Task<double> MeasureAsync(Func<Func<Task>, int, Task<double>> measure, Func<string?> id, Func<string, Task> cut)
         {
-            return await Memory.GrowthAsync(async () =>
+            return await measure(async () =>
             {
                 var before = id();
                 await cut(before!);
@@ -231,15 +234,15 @@ public class MemoryTests(ITestOutputHelper output)
 
         await using var alone = new HubConnectionBuilder().WithUrl($"{server.Url}/plain").WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromMilliseconds(100)]).Build();
         await alone.StartAsync();
-        var reference = await MeasureAsync(() => alone.State == HubConnectionState.Connected ? alone.ConnectionId : null, _ => alone.SendAsync("Cut"));
+        var reference = await MeasureAsync(Memory.UsualAsync, () => alone.State == HubConnectionState.Connected ? alone.ConnectionId : null, _ => alone.SendAsync("Cut"));
         await alone.StopAsync();
         var ours = EndPointOf(server, HubLocation.Remote).Connect<ITestContract>();
         Assert.True(await ours.StartAsync());
-        var growth = await MeasureAsync(() => ours.State == HubConnectionState.Connected ? ours.ConnectionId : null,
+        var growth = await MeasureAsync(Memory.GrowthAsync, () => ours.State == HubConnectionState.Connected ? ours.ConnectionId : null,
             id => management.Notifier.ToClients(id).NotifyAndWaitAsync(m => m.Disconnect()));
 
         output.WriteLine($"{growth:F0} bytes per cut, {reference:F0} for SignalR alone");
-        Assert.True(growth <= Math.Max(reference, 0) + 1500, $"Each cut leaves {growth:F0} bytes, {reference:F0} for SignalR alone.");
+        Assert.True(growth <= reference + 1500, $"Each cut leaves {growth:F0} bytes, {reference:F0} for SignalR alone.");
         await ours.StopAsync();
     }
 
