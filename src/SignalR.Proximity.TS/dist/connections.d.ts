@@ -37,8 +37,6 @@ export interface ProximityManagement {
     Disconnect(): void;
     /** The same, on these contracts only: `Disconnect([orders.path])`. */
     Disconnect(contracts: string[]): void;
-    /** Cuts only what the target has in this session: the other devices of the user stay connected. The server has to know the sessions, with `MapProximityManagement(c => …)`. */
-    DisconnectSession(session: string): void;
 }
 /** The object of the contract, for `endPoint.connect`. */
 export declare const monitoringContract: ProximityContract<ProximityMonitoring>;

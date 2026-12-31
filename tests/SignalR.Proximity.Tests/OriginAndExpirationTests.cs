@@ -207,7 +207,7 @@ public class OriginAndExpirationTests
         await using var server = await TestServer.StartAsync(e =>
         {
             e.MapProximityMonitoring(p => p.AllowOrigins(Allowed)).AllowAnonymous();
-            e.MapProximityManagement(configureOptions: p => p.AllowOrigins(Allowed)).AllowAnonymous();
+            e.MapProximityManagement(p => p.AllowOrigins(Allowed)).AllowAnonymous();
         });
 
         foreach (var path in new[] { Path<IProximityMonitoring>(), Path<IProximityManagement>() })

@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.SignalR;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Claims;
 using System.Threading.Tasks;
 
 namespace SignalR.Proximity.Hosting
@@ -13,38 +12,18 @@ namespace SignalR.Proximity.Hosting
     {
         private readonly HubCallerContext _context;
         private readonly string? _transport;
-        private readonly Func<HubCallerContext, string?>? _readSession;
-        private ClaimsPrincipal? _identity;
-        private string? _session;
 
-        public ClientConnection(HubCallerContext opening, string contract, Func<HubCallerContext, string?>? readSession)
+        public ClientConnection(HubCallerContext opening, string contract)
         {
             var context = new CurrentCallerContext(opening);
             _context = context;
             Contract = contract;
-            _readSession = readSession;
             _transport = context.Features.Get<IHttpTransportFeature>()?.TransportType.ToString();
-            _identity = context.User;
-            _session = readSession?.Invoke(context);
         }
 
         public string Id => _context.ConnectionId;
 
         public string? User => _context.UserIdentifier;
-
-        public string? Session
-        {
-            get
-            {
-                // SignalR replaces the identity when the application lets a connection refresh its authentication.
-                if (_readSession != null && !ReferenceEquals(_identity, _context.User))
-                {
-                    _session = _readSession(_context);
-                    _identity = _context.User;
-                }
-                return _session;
-            }
-        }
 
         public string Contract { get; }
 

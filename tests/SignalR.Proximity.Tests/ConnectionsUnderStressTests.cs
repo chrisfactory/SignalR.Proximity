@@ -50,7 +50,7 @@ public class ConnectionsUnderStressTests
         await using var server = await StartAsync(app =>
         {
             app.MapProximity<ITestContract>();
-            app.MapProximityManagement(_ => "pc", p => p.ReceiveOnly(IsAdmin)).RequireAuthorization("anyone");
+            app.MapProximityManagement(p => p.ReceiveOnly(IsAdmin)).RequireAuthorization("anyone");
             app.MapProximityMonitoring(p => p.ReceiveOnly(IsAdmin)).RequireAuthorization("anyone");
         }, s => s.AddAuthorization(o => o.AddPolicy("anyone", p => p.RequireAssertion(_ => true))));
         var (ada, states) = Page(server, "ada");
@@ -58,7 +58,6 @@ public class ConnectionsUnderStressTests
         var (bob, screen) = (await server.ConnectAsync<IProximityManagement>("bob"), await server.ConnectAsync<IProximityMonitoring>("bob"));
 
         await Assert.ThrowsAsync<HubException>(() => bob.Notifier.ToAll().NotifyAndWaitAsync(c => c.Disconnect()));
-        await Assert.ThrowsAsync<HubException>(() => bob.Notifier.ToAll().NotifyAndWaitAsync(c => c.DisconnectSession("pc")));
         await Assert.ThrowsAsync<HubException>(() => screen.Notifier.ToAll().NotifyAndWaitAsync(c => c.List()));
         Assert.DoesNotContain(HubConnectionState.Reconnecting, states);
 
@@ -150,27 +149,6 @@ public class ConnectionsUnderStressTests
         Assert.Equal([false, true], identity.Greeted);
     }
 
-    [Fact]
-    public async Task The_session_follows_the_identity()
-    {
-        await using var server = await StartAsync(app =>
-        {
-            app.MapProximity<ITestContract>();
-            app.MapProximityManagement(c => c.User?.FindFirst("session")?.Value ?? "s1");
-        }, s => s.Configure<HubOptions>(o => o.AddFilter(new Refresh())));
-        var (ada, states) = Page(server, "ada");
-        await ada.StartAsync();
-        await ada.Client.JoinGroupsAsync("signed in again");
-        var admin = await ProgramAsync<IProximityManagement>(server);
-
-        await admin.Notifier.ToAll().NotifyAndWaitAsync(c => c.DisconnectSession("s1"));
-        await Task.Delay(Eventually.Quiet);
-        Assert.DoesNotContain(HubConnectionState.Reconnecting, states);
-
-        await admin.Notifier.ToAll().NotifyAndWaitAsync(c => c.DisconnectSession("s2"));
-        await Eventually.TrueAsync(() => states.Contains(HubConnectionState.Reconnecting));
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -191,30 +169,6 @@ public class ConnectionsUnderStressTests
         await program.Notifier.ToAll().NotifyAndWaitAsync(m => m.List());
         await Eventually.TrueAsync(() => screen.Lists.Count == 1);
         Assert.Empty(screen.Lists.Single());
-    }
-
-    [Fact]
-    public async Task The_session_is_known_whichever_mapping_tells_it()
-    {
-        await using var server = await StartAsync(app =>
-        {
-            app.MapProximity<ITestContract>();
-            app.MapProximityManagement(configureOptions: p => p.ReceiveOnly());
-            app.MapProximityManagement(_ => "pc", p => p.UsePatternProvider((_, _) => "/admin"));
-        });
-        var (ada, states) = Page(server, "ada");
-        await ada.StartAsync();
-
-        await (await ProgramManagementAsync(server)).Notifier.ToAll().NotifyAndWaitAsync(c => c.DisconnectSession("pc"));
-
-        await Eventually.TrueAsync(() => states.Contains(HubConnectionState.Reconnecting));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(app =>
-        {
-            app.MapProximityManagement(_ => "a");
-            app.MapProximityManagement(_ => "b", p => p.UsePatternProvider((_, _) => "/admin"));
-        }));
-
-        static Task<IConnection<IProximityManagement>> ProgramManagementAsync(TestServer server) => ProgramAsync<IProximityManagement>(server);
     }
 
     [Fact]
@@ -314,17 +268,6 @@ public class ConnectionsUnderStressTests
                 await _open.Task;
             }
             await next(context);
-        }
-    }
-
-    /// <summary>Does what SignalR does when the authentication of an open connection is refreshed.</summary>
-    private sealed class Refresh : IHubFilter
-    {
-        public ValueTask<object?> InvokeMethodAsync(HubInvocationContext context, Func<HubInvocationContext, ValueTask<object?>> next)
-        {
-            if (context.Hub is ProximityHub<ITestContract>)
-                context.Context.Features.Get<IConnectionUserFeature>()!.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("session", "s2")]));
-            return next(context);
         }
     }
 

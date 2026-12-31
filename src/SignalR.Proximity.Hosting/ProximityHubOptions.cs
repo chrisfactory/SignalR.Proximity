@@ -29,8 +29,5 @@ namespace SignalR.Proximity.Hosting
         public bool RefusesExpiredSessions { get; set; }
 
         public bool NeedsGuard => Origins != null || RefusesExpiredSessions;
-
-        /// <summary>Gives the session of a connection. Only for the hub of <see cref="IProximityManagement"/>.</summary>
-        public Func<HubCallerContext, string?>? Session { get; set; }
     }
 }

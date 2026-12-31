@@ -40,7 +40,7 @@ namespace SignalR.Proximity.Hosting
             foreach (var user in OrAny(target.UserNames))
                 foreach (var contract in OrAny(contracts))
                     foreach (var group in OrAny(target.GroupNames))
-                        _cuts[new Scope(user, contract?.ToLowerInvariant(), target.Session, group)] = cut;
+                        _cuts[new Scope(user, contract?.ToLowerInvariant(), group)] = cut;
         }
 
         /// <summary>Whether a connection just opened was cut before it was known.</summary>
@@ -57,16 +57,15 @@ namespace SignalR.Proximity.Hosting
             return _cuts.Any(c => c.Value.Number > since && IsRecent(c.Value, now)
                 && c.Key.Group == group
                 && (c.Key.User ?? connection.User) == connection.User
-                && (c.Key.Contract ?? connection.Contract) == connection.Contract
-                && (c.Key.Session ?? connection.Session) == connection.Session);
+                && (c.Key.Contract ?? connection.Contract) == connection.Contract);
         }
 
         private static bool IsRecent(Cut cut, long now) => now - cut.At <= Memory.TotalMilliseconds;
 
         private static IEnumerable<string?> OrAny(IReadOnlyCollection<string>? names) => (IEnumerable<string?>?)names ?? new string?[] { null };
 
-        /// <summary>Null stands for every user, every contract or every session, and for no group.</summary>
-        private readonly record struct Scope(string? User, string? Contract, string? Session, string? Group);
+        /// <summary>Null stands for every user or every contract, and for no group.</summary>
+        private readonly record struct Scope(string? User, string? Contract, string? Group);
 
         private readonly record struct Cut(long Number, long At);
     }

@@ -40,8 +40,6 @@ export interface ProximityManagement {
     Disconnect(): void;
     /** The same, on these contracts only: `Disconnect([orders.path])`. */
     Disconnect(contracts: string[]): void;
-    /** Cuts only what the target has in this session: the other devices of the user stay connected. The server has to know the sessions, with `MapProximityManagement(c => …)`. */
-    DisconnectSession(session: string): void;
 }
 
 /** The object of the contract, for `endPoint.connect`. */
@@ -60,6 +58,5 @@ export const managementContract: ProximityContract<ProximityManagement> = {
     path: "signalr.proximity.iproximitymanagement",
     signatures: {
         Disconnect: [{ key: "Void Disconnect()", args: 0 }, { key: "Void Disconnect(System.String[])", args: 1 }],
-        DisconnectSession: "Void DisconnectSession(System.String)",
     },
 };

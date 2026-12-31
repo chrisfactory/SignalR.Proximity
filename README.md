@@ -232,19 +232,16 @@ await management.StartAsync();
 await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.Disconnect());                              // ends once it is done
 await management.Notifier.ToGroups("red").NotifyAndWaitAsync(m => m.Disconnect(ContractName.Of<IChat>()));
 ```
-Several clients may have the same name. To cut only one of them, target its `ConnectionId`; to cut one device and not the others, give its session:
+Several clients may have the same name. To cut only one of them, target its `ConnectionId`:
 ```csharp
 await management.Notifier.ToClients(connection.ConnectionId).NotifyAndWaitAsync(m => m.Disconnect());
-await management.Notifier.ToUsers("ada").NotifyAndWaitAsync(m => m.DisconnectSession(session));
-...
-// The hub reads the session in the authenticated identity, here a claim that the application writes at each sign-in.
-app.MapProximityManagement(c => c.User?.FindFirst("session")?.Value).RequireAuthorization("CanDisconnect");
 ```
+- **Every device of a user is cut**, and those whose session is still accepted come back at once: signing out on one computer does not sign out the phone.
 - **Refusing the old session is up to the application.** The clients come back by themselves, with the session they have by then: sign out first, or change the rights first. A cookie of ASP.NET Core stays valid after `SignOutAsync` for whoever kept a copy of it: to block an account, check it on the server, in `OnValidatePrincipal` for instance. When a sign-out answers with a new cookie, cut after the response (`Response.OnCompleted`), or the page comes back before it has received it.
 - **What is sent to a user who is disconnected is lost**, and it is not an error. The work being done for them goes on.
 
 For both:
-- **When people sign in with a cookie, add `AllowOrigins`**, as for any other contract: `MapProximityManagement(configureOptions: p => p.AllowOrigins("https://admin.example"))`. Otherwise a page from another origin acts with the rights of its visitor.
+- **When people sign in with a cookie, add `AllowOrigins`**, as for any other contract: `MapProximityManagement(p => p.AllowOrigins("https://admin.example"))`. Otherwise a page from another origin acts with the rights of its visitor.
 - **Without an authorization, only the program of the hub is accepted.** With one, whoever is accepted sees, or disconnects, anybody.
 - **The connections to these two hubs are neither shown nor cut**, even those of a user who is disconnected. They are closed when their authentication expires. The local connections of the program are neither shown nor cut either.
 - **The list, the changes and the cuts only concern the server that is asked.** With several servers, ask each one.
