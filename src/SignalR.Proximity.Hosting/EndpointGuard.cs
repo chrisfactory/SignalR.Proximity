@@ -88,7 +88,7 @@ namespace SignalR.Proximity.Hosting
             var limits = context.RequestServices.GetRequiredService<ConnectionLimits>();
             // A WebSocket over HTTP/2 is a CONNECT.
             var isTransport = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsConnect(context.Request.Method);
-            var isNegotiation = HttpMethods.IsPost(context.Request.Method) && !context.Request.Query.ContainsKey("id");
+            var isNegotiation = HttpMethods.IsPost(context.Request.Method) && context.Request.Path.Value?.TrimEnd('/').EndsWith("/negotiate", StringComparison.OrdinalIgnoreCase) == true;
             // The place is taken before the hub opens: a client that never does counts too.
             using var place = isTransport ? limits.Enter(user, context, options) : null;
             if (isTransport ? place == null : isNegotiation && !limits.HasRoom(user, options))

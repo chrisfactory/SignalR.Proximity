@@ -30,10 +30,10 @@ public class ConnectionLimitTests
     private static IConnection<T> Connect<T>(TestServer server, string? user, HttpTransportType transport = HttpTransportType.WebSockets, bool keep = false) =>
         server.Connect<T>(user, b => { if (keep) b.KeepConnected(TimeSpan.FromMilliseconds(200)); else b.UseRetryPolicy([]); }, o => o.Transports = transport);
 
-    private static async Task<HttpStatusCode> NegotiateAsync(TestServer server, string user)
+    private static async Task<HttpStatusCode> NegotiateAsync(TestServer server, string user, string more = "")
     {
         using var http = new HttpClient { DefaultRequestHeaders = { { "username", user } } };
-        return (await http.PostAsync($"{server.Url}/{ContractName.Of<ITestContract>()}/negotiate?negotiateVersion=1", null)).StatusCode;
+        return (await http.PostAsync($"{server.Url}/{ContractName.Of<ITestContract>()}/negotiate?negotiateVersion=1{more}", null)).StatusCode;
     }
 
     [Theory]
@@ -154,6 +154,16 @@ public class ConnectionLimitTests
 
         await Eventually.TrueAsync(() => NegotiateAsync(server, "ada").Result == HttpStatusCode.OK, "The place is not given back.");
         Assert.True(await Connect<ITestContract>(server, "ada").StartAsync());
+    }
+
+    [Fact]
+    public async Task A_name_given_to_a_negotiation_does_not_avoid_the_limit()
+    {
+        await using var server = await StartAsync(everywhere: 1);
+        Assert.True(await Connect<ITestContract>(server, "ada").StartAsync());
+
+        foreach (var more in new[] { "", "&id=", "&id=x", "&ID=x" })
+            Assert.Equal(HttpStatusCode.TooManyRequests, await NegotiateAsync(server, "ada", more));
     }
 
     [Fact]

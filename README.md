@@ -200,7 +200,7 @@ app.MapProximity<IAlerts>(p => p
   builder.Services.AddProximity(o => o.MaxConnectionsPerUser = 100);
   app.MapProximity<IAlerts>(p => p.LimitConnectionsPerUser(20));
   ```
-  A user is the one of `ToUsers`, with all their sessions and devices: 100 leaves room for many tabs, but count higher when several screens or servers share one account. One more connection gets a 429, and those that are open stay. With `KeepConnected()`, the client connects by itself once there is room. A connection whose network is lost without a word keeps its place until the server notices, 30 seconds by default. Visitors without a name are not counted, and each server counts its own.
+  A user is the one of `ToUsers`, with all their sessions and devices: 100 leaves room for many tabs, but count higher when several screens or servers share one account. One more connection gets a 429, and those that are open stay. With `KeepConnected()`, the client connects by itself once there is room. A connection whose network is lost without a word keeps its place until the server notices, 30 seconds by default. Connections to monitoring and management count as the others. Visitors without a name are not counted, and each server counts its own. Only connections are limited: against floods of requests, add the rate limiter of ASP.NET Core.
 - None of them applies to the local connections of the program. Nothing was tried with Azure SignalR Service, where only the negotiation reaches your server: `AllowOrigins` is checked there, but do not rely on `CloseWhenSessionExpires`.
 - **When the content is sensitive, send only an identifier**, and let the receiver ask your API for the rest: it checks the rights of the moment.
 
