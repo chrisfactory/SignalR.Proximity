@@ -453,6 +453,29 @@ public class AtMostEveryTests
         Assert.DoesNotContain("changed", _watch.Texts[1]);
     }
 
+    /// <summary>A refusal of each progress is told, even while newer ones replace it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Refusals_are_told_while_calls_go_on(bool fromPage)
+    {
+        await using var server = await StartServerAsync();
+        var ada = await ConnectAsync(server);
+        await using var page = await NodeClient.StartAsync(server.Url, keepConnected: true, logger: "function");
+        await page.GetAsync("started");
+        _watch.Refuses = true;
+        bool IsTold() => fromPage ? page.Named("logged").Any(e => e.ToString().Contains("refused")) : !_errors.IsEmpty;
+
+        var clock = Stopwatch.StartNew();
+        for (var i = 0; !IsTold(); i++)
+        {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "Nothing is told while the calls go on.");
+            if (fromPage) await page.GetAsync("latest", 5, null, "ada", "Text", $"{i}");
+            else await ada.Notifier.ToAll().AtMostEvery(TimeSpan.FromMilliseconds(5)).NotifyAsync(t => t.Text($"{i}"));
+            await Task.Yield();
+        }
+    }
+
     /// <summary>SignalR is connected a little before the connection is ready: a message that leaves in between reaches the server.</summary>
     [Theory]
     [InlineData(false)]

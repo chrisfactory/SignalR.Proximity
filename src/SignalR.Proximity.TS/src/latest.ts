@@ -5,7 +5,14 @@ import type { ConnectionStatus } from "./status.js";
 /** A call to the hub. It is given again after a cut. */
 interface Call {
     readonly send: () => Promise<void>;
+    /** Of the last attempt, which may have failed because of a cut. */
+    failure?: { readonly error: unknown };
+    /** The connection of the last attempt. */
+    connection?: number;
 }
+
+/** A call may fail a little before SignalR tells the cut that ended it. */
+const timeToNoticeACut = 1000;
 
 interface Slot {
     delay: number;
@@ -67,12 +74,14 @@ export class LatestCalls {
      */
     sendWaiting(scope: Scope): void {
         if (this._count === 0) return;
-        for (const slot of this._targets.get(nameOf(scope))?.values() ?? []) this._send(slot);
+        for (const slot of this._targets.get(nameOf(scope))?.values() ?? []) {
+            if (slot.waiting && !this._hasFailedHere(slot.waiting)) this._send(slot, slot.waiting);
+        }
     }
 
     /** Puts everything that waits in the queue, even without a connection: the errors then say what is lost. */
     sendAll(): void {
-        for (const slot of this._slots()) this._send(slot);
+        for (const slot of this._slots()) this._sendOrGiveUp(slot);
     }
 
     private get _canSend(): boolean {
@@ -97,27 +106,47 @@ export class LatestCalls {
         }
         // Else a change of state comes here again.
         if (!this._canSend) return;
-        this._send(slot);
+        this._sendOrGiveUp(slot);
+        this._pause(slot, slot.delay);
+    }
+
+    private _pause(slot: Slot, delay: number): void {
+        clearTimeout(slot.timer);
         slot.timer = setTimeout(() => {
             slot.timer = undefined;
             this._advance(slot);
-        }, slot.delay);
+        }, delay);
     }
 
-    private _send(slot: Slot): void {
+    private _sendOrGiveUp(slot: Slot): void {
         const call = slot.waiting;
         if (!call) return;
+        if (!this._hasFailedHere(call)) return this._send(slot, call);
+        slot.waiting = undefined;
+        this._report(call.failure!.error);
+    }
+
+    /** There was no cut since, or it is not known yet: the call would fail again. */
+    private _hasFailedHere(call: Call): boolean {
+        return call.failure !== undefined && call.connection === this._connections && this._status.state === "Connected";
+    }
+
+    private _send(slot: Slot, call: Call): void {
         slot.waiting = undefined;
         slot.underWay++;
-        let connection = this._connections;
         // Waits for its turn when the queue is full.
         this._link.queue.send(() => {
-            connection = this._connections;
+            call.connection = this._connections;
             return call.send();
         }, true).catch(error => {
-            const isCut = this._link.connection.state !== "Connected" || connection !== this._connections;
-            if (!isCut || this._status.state === "Disconnected") this._report(error);
-            else if (slot.latest === call) slot.waiting = call;
+            call.failure = { error };
+            if (this._status.state === "Disconnected") this._report(error);
+            else if (slot.latest === call) {
+                slot.waiting = call;
+                this._pause(slot, Math.max(slot.delay, timeToNoticeACut));
+            }
+            // A newer call replaces it, but a refusal must be told.
+            else setTimeout(() => { if (this._hasFailedHere(call)) this._report(error); }, timeToNoticeACut);
         }).then(() => {
             slot.underWay--;
             this._advance(slot);

@@ -23,6 +23,10 @@ export declare class LatestCalls {
     private get _canSend();
     private _slots;
     private _advance;
+    private _pause;
+    private _sendOrGiveUp;
+    /** There was no cut since, or it is not known yet: the call would fail again. */
+    private _hasFailedHere;
     private _send;
     private _report;
 }
