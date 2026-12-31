@@ -451,7 +451,8 @@ public sealed class DotNetKeepConnectedAndRefusalTests : KeepConnectedAndRefusal
         await using var client = new DotNetClient(KeepConnectedTests.FreeAddress(), keepConnected: true, withToken: false);
         using var cancellation = new CancellationTokenSource(300);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Connection.StartAsync(cancellation.Token));
+        Assert.False(await client.Connection.StartAsync(cancellation.Token));
+        Assert.False(await client.Connection.StartAsync(new CancellationToken(canceled: true)));
 
         await Eventually.TrueAsync(() => client.States.LastOrDefault() == "Disconnected");
         Assert.Empty(client.Refusals);

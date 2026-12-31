@@ -8,16 +8,16 @@ export class JoinedGroups {
     constructor(private readonly _link: HubLink) {
     }
 
-    // All in the queue, so as not to overtake a notification sent before.
+    // All in the queue, so as not to overtake a notification sent before. Alone, so that the names change in the same order as on the server.
     join(groups: readonly string[]): Promise<void> {
-        return this._link.enqueue(async () => {
+        return this._link.enqueueAlone(async () => {
             await this._link.interact({ Request: "Client.Join.Groups", Arguments: groups });
             for (const name of groups) this._names.add(name);
         }, `The connection of ${this._link.contract} could not join its groups.`);
     }
 
     quit(groups: readonly string[]): Promise<void> {
-        return this._link.enqueue(() => {
+        return this._link.enqueueAlone(() => {
             // First: a group that the application leaves during a cut must not come back.
             for (const name of groups) this._names.delete(name);
             return this._link.interact({ Request: "Client.Quit.Groups", Arguments: groups });
@@ -32,7 +32,7 @@ export class JoinedGroups {
 
     /** For a connection that is back after a cut. One request per group: the server joins none when it refuses one. */
     joinAgain(): Promise<void> {
-        return this._link.queue.send(async () => {
+        return this._link.queue.sendAlone(async () => {
             await Promise.all([...this._names].map(async name => {
                 try {
                     await this._link.interact({ Request: "Client.Join.Groups", Arguments: [name] });

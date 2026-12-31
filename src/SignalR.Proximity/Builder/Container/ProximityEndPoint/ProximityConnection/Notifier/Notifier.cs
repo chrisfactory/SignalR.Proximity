@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 
@@ -68,12 +69,9 @@ namespace SignalR.Proximity
                 return _queue.SendAsync(() => SendAsync(recording.Calls));
             }
 
-            private async Task SendAsync(IReadOnlyList<ContractCall> calls)
-            {
-                // One at a time: the next call leaves once the server has processed the previous one.
-                foreach (var call in calls)
-                    await _connection.InvokeAsync("Interact", new ProximityHubRequest() { Argument = call.Key, Scope = _scope }, call.Arguments).ConfigureAwait(false);
-            }
+            // Together, in their order: see SendQueue.
+            private Task SendAsync(IReadOnlyList<ContractCall> calls) =>
+                Task.WhenAll(calls.Select(call => _connection.InvokeAsync("Interact", new ProximityHubRequest() { Argument = call.Key, Scope = _scope }, call.Arguments)));
         }
     }
 }

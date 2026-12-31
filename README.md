@@ -85,7 +85,7 @@ await cnx.Notifier.ToCurrentUser().NotifyAsync(t => t.MyNotification("hello"));
 ```
 The name is the one the `IUserIdProvider` of the application gives for this request; by default, the claim `NameIdentifier`. When the hub is elsewhere, both applications must name a user the same way. Anywhere else, as in a background service, there is no current user and it is an error: keep the user with the work to do, and call `ToUsers(user)`. A user who has no connection by then receives nothing, and it is not an error.
 
-Everything a connection sends leaves in the order of the calls, one notification at a time. Two ways to send:
+Everything a connection sends leaves in the order of the calls. Two ways to send:
 ```csharp
 await cnx.Notifier.ToAll().NotifyAsync(t => t.MyNotification("hello"));         // does not wait: errors are logged
 await cnx.Notifier.ToAll().NotifyAndWaitAsync(t => t.MyNotification("hello"));  // waits for the server: errors are thrown
@@ -100,6 +100,8 @@ await cnx.StartAsync(config => config.Notifier.SetLogger(logger));
 await cnx.StartAsync(config => config.Notifier.SetLogger(error => { /* in the background, not in the thread of a window */ }));
 ```
 Without any logger, they go to `System.Diagnostics.Trace`. `StopAsync` first sends what is left, until its cancellation token, or until nothing has left for five seconds; a program that ends without it loses it. No more than 10,000 notifications can wait: the next ones are errors for `NotifyAsync`, while `NotifyAndWaitAsync` waits for its turn.
+
+Messages follow each other without waiting for the answer of the server, up to 100 at a time. Two options of SignalR on the server matter here: raising `MaximumParallelInvocationsPerClient` loses the order, and `MaximumReceiveMessageSize`, 32 KB by default, cuts a remote client that sends a larger message. Local connections have no such limit.
 
 ## Receiving
 ```csharp
@@ -295,7 +297,7 @@ With several servers and no backplane, a program only receives what goes through
 Sending is not an acknowledgement of receipt: an empty group, or a client that has left, is not an error.
 
 ## JSON
-Messages have their own JSON form, the one of the generated TypeScript, with nothing to configure. The JSON options of SignalR (`AddJsonProtocol`, `AddNewtonsoftJsonProtocol`) and of the application have no effect on contracts, and are not changed.
+Messages have their own JSON form, the one of the generated TypeScript, with nothing to configure. The JSON options of SignalR (`AddJsonProtocol`, `AddNewtonsoftJsonProtocol`) and of the application have no effect on the form of contracts, and are not changed. Only one thing goes through: a hub that uses Newtonsoft rounds a `decimal` to about 17 digits.
 
 | Subject | Default | TypeScript |
 |---|---|---|
@@ -309,7 +311,7 @@ Messages have their own JSON form, the one of the generated TypeScript, with not
 | `long`, `ulong`, `decimal` | number | `number`, inexact beyond 2^53 |
 | `object`, `JsonElement` | as is | `unknown` |
 
-`[JsonPropertyName]` and `[JsonIgnore]` are respected. A type without translation (a `JsonConverter`, a polymorphic type, a tuple...) fails the build of a contract that generates TypeScript.
+`[JsonPropertyName]` and `[JsonIgnore]` are respected. A form chosen by a `[JsonConverter]` is `unknown` in TypeScript. A type without translation (a polymorphic type, a tuple, a union, a `[JsonNamingPolicy]`...) fails the build of a contract that generates TypeScript.
 
 Another form can be chosen for a contract, or for a whole assembly with `[assembly: ProximityJson(...)]`:
 ```csharp
@@ -367,13 +369,16 @@ dotnet build -p:ProximityTypeScriptVerify=true
 - `MapProximity` returns the endpoint instead of the route builder: chained `MapProximity` calls become separate calls;
 - overrides of `ProximityHub<T>.Interact` return `Task`;
 - `JoinGroupsAsync` and `QuitGroupsAsync` throw when the connection is closed or the server refuses. They used to do nothing;
-- `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
+- the hub refuses a method that its contract does not have: upgrade the server first when a contract gains methods. It used to pass anything on;
+- a contract that generates TypeScript fails the build when it has properties, events, generic methods or [types without translation](#json). This used to be a warning, or a wrong file;
+- `NotifyAsync` still does not wait for the server, but its errors are now logged and the order is kept. No more than 10,000 can wait, and `StopAsync` first sends what is left. `NotifyAndWaitAsync` waits until the server has written to the connections it targets;
 - `IConnection` has new members, to add to your own implementations and test doubles: `State`, `OnConnected`, `OnStateChanged` and `OnRefused`. So has `INotifierCaller`: `NotifyAsync` with an `async` action, and `NotifyAndWaitAsync`;
 - `IClient.Dettach` is now `Detach`, and does what it says. The class `IProximityBuilderExtentions` is now `IProximityBuilderExtensions`;
 - the settings given to `ConfigureHttpConnection` and `ConfigureHubConnectionBuilder` add up. Only the last call used to count, so a setting given to `Connect` removed the access token of the end point;
 - an end point that does not exist is an `InvalidOperationException` that names it, instead of a `NullReferenceException`;
 - the public class `NotifierDispatchProxy` is gone, and `IProximityHubBuilder<,>.Build()` returns the endpoint;
 - `StartAsync` returns, and `start()` too, once the server can reach the connection, a round trip later than before. The work done in `OnConnectedAsync` of a custom hub is part of this wait;
+- `start()` in TypeScript tries again when the first connection fails, with the delays of `withAutomaticReconnect`;
 - `StopAsync` ends a `StartAsync` that is still trying, which returns false;
 - `NotifyAsync` waits for the end of an `async` action, then sends its calls together. An `async void` method is refused.
 
@@ -388,6 +393,11 @@ Open an issue before a large change. To build and test, with the .NET 11 SDK and
 npm --prefix tests/interop ci
 npm --prefix tests/interop test
 dotnet test tests/SignalR.Proximity.Tests
+```
+To make the packages as they are published, and try them in empty projects:
+```bash
+./tests/packaging/pack.sh 11.0.0-test
+dotnet run tests/packaging/Check.cs -- packages 11.0.0-test
 ```
 
 ## How to get it

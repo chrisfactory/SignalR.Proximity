@@ -494,7 +494,7 @@ public class ReadyTests
         Assert.False(cancelled.IsCompleted);
 
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(Soon));
+        Assert.False(await cancelled.WaitAsync(Soon));
         Assert.Equal(HubConnectionState.Connecting, connection.State);
         _busy.Release();
         Assert.True(await other.WaitAsync(Soon));
@@ -506,7 +506,7 @@ public class ReadyTests
         await HeldAsync(2);
         await Task.Delay(Eventually.Quiet);
         alone.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(Soon));
+        Assert.False(await start.WaitAsync(Soon));
         Assert.Equal(HubConnectionState.Disconnected, connection.State);
         _busy.Release();
         await Task.Delay(Eventually.Quiet);

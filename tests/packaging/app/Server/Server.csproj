@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="SignalR.Proximity.Hosting" Version="$(ProximityVersion)" />
+    <PackageReference Include="SignalR.Proximity.AspNetCore.Extensions" Version="$(ProximityVersion)" />
+    <ProjectReference Include="../Contracts/Contracts.csproj" />
+  </ItemGroup>
+</Project>

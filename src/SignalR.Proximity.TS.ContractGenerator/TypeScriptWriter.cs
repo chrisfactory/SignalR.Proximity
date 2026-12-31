@@ -42,7 +42,7 @@ namespace SignalR.Proximity.TS.ContractGenerator
         private string Write()
         {
             var methods = ContractMethods();
-            var prefix = _contract.Name.Length > 1 && _contract.Name[0] == 'I' ? _contract.Name.Substring(1) : _contract.Name;
+            var prefix = _contract.Name.Length > 1 && _contract.Name[0] == 'I' && !char.IsDigit(_contract.Name[1]) ? _contract.Name.Substring(1) : _contract.Name;
             prefix = char.ToLowerInvariant(prefix[0]) + prefix.Substring(1);
             if (ReservedWords.Contains(prefix))
                 prefix += "Contract";
@@ -161,12 +161,13 @@ namespace SignalR.Proximity.TS.ContractGenerator
                     return "unknown";
             }
 
+            // A converter decides the form, which the generator cannot know.
+            if (JsonAttribute(named, "JsonConverterAttribute") is { } converter && !WritesEnumNames(converter, named) && (_json.EnumNames || named.TypeKind != TypeKind.Enum))
+                return "unknown";
             if (named.TypeKind == TypeKind.Enum)
                 return Declared(named, owner, WriteEnum);
-
-            var converter = JsonAttribute(named, "JsonConverterAttribute");
-            if (converter != null)
-                return Unsupported(type, owner, "its JsonConverter decides its form");
+            if (named.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.UnionAttribute"))
+                return Unsupported(type, owner, "a union is not known by the generator");
 
             var interfaces = named.AllInterfaces.Insert(0, named);
             var dictionary = interfaces.FirstOrDefault(i => IsGeneric(i, "IDictionary") || IsGeneric(i, "IReadOnlyDictionary"));
@@ -239,9 +240,6 @@ namespace SignalR.Proximity.TS.ContractGenerator
                 return $"/** {comment} */\nexport type {name} = {(isFlags || values.Count == 0 ? "number" : string.Join(" | ", numbers))};\n";
             }
 
-            if (JsonAttribute(type, "JsonConverterAttribute") is { } converter && !WritesEnumNames(converter, type))
-                _problems.AddType(type, "its JsonConverter decides its form");
-
             var names = values.Select(v => Quote(JsonAttribute(v, "JsonStringEnumMemberNameAttribute")?.ConstructorArguments[0].Value as string ?? v.Name));
             // Combined flags are written "A, B".
             return $"export type {name} = {(isFlags || values.Count == 0 ? "string" : string.Join(" | ", names))};\n";
@@ -249,27 +247,22 @@ namespace SignalR.Proximity.TS.ContractGenerator
 
         private string WriteObject(INamedTypeSymbol type, string name)
         {
-            foreach (var attribute in new[] { "JsonPolymorphicAttribute", "JsonDerivedTypeAttribute", "JsonNumberHandlingAttribute" })
+            foreach (var attribute in new[] { "JsonPolymorphicAttribute", "JsonDerivedTypeAttribute", "JsonNumberHandlingAttribute", "JsonNamingPolicyAttribute" })
                 if (JsonAttribute(type, attribute) != null)
                     _problems.AddType(type, $"{attribute} is not supported");
 
             var text = new StringBuilder($"export interface {name} {{\n");
             foreach (var member in JsonMembers(type))
             {
-                foreach (var attribute in new[] { "JsonExtensionDataAttribute", "JsonNumberHandlingAttribute" })
+                foreach (var attribute in new[] { "JsonExtensionDataAttribute", "JsonNumberHandlingAttribute", "JsonNamingPolicyAttribute" })
                     if (JsonAttribute(member, attribute) != null)
                         _problems.AddType(member, $"{attribute} is not supported");
 
                 var memberType = member is IPropertySymbol property ? property.Type : ((IFieldSymbol)member).Type;
-                if (JsonAttribute(member, "JsonConverterAttribute") is { } converter && !WritesEnumNames(converter, memberType))
-                {
-                    _problems.AddType(member, "its JsonConverter decides its form");
-                    continue;
-                }
-
+                var hasOwnForm = JsonAttribute(member, "JsonConverterAttribute") is { } converter && !WritesEnumNames(converter, memberType);
                 var jsonName = JsonAttribute(member, "JsonPropertyNameAttribute")?.ConstructorArguments[0].Value as string ?? _json.PropertyName(member.Name);
-                var optional = IgnoreCondition(member) is WhenWritingDefault or WhenWritingNull or WhenWriting ? "?" : "";
-                text.Append($"    {(IsIdentifier(jsonName) ? jsonName : Quote(jsonName))}{optional}: {TypeOf(memberType, member)};\n");
+                var optional = IgnoreCondition(member, type) is WhenWritingDefault or WhenWritingNull or WhenWriting ? "?" : "";
+                text.Append($"    {(IsIdentifier(jsonName) ? jsonName : Quote(jsonName))}{optional}: {(hasOwnForm ? "unknown" : TypeOf(memberType, member))};\n");
             }
             return text.Append("}\n").ToString();
         }
@@ -287,9 +280,10 @@ namespace SignalR.Proximity.TS.ContractGenerator
         // Values of System.Text.Json.Serialization.JsonIgnoreCondition.
         private const int Never = 0, Always = 1, WhenWritingDefault = 2, WhenWritingNull = 3, WhenWriting = 4;
 
-        private static int IgnoreCondition(ISymbol member)
+        /// <summary>The choice of the member, otherwise the one of the type that is written.</summary>
+        private static int IgnoreCondition(ISymbol member, INamedTypeSymbol type)
         {
-            var attribute = JsonAttribute(member, "JsonIgnoreAttribute");
+            var attribute = JsonAttribute(member, "JsonIgnoreAttribute") ?? JsonAttribute(type, "JsonIgnoreAttribute");
             if (attribute == null)
                 return Never;
             var condition = attribute.NamedArguments.FirstOrDefault(a => a.Key == "Condition").Value.Value;
@@ -320,7 +314,7 @@ namespace SignalR.Proximity.TS.ContractGenerator
                         _ => false,
                     };
                     // A member hidden or overridden by a more derived one appears once.
-                    if (isWritten && seen.Add(member.Name) && IgnoreCondition(member) != Always)
+                    if (isWritten && seen.Add(member.Name) && IgnoreCondition(member, type) != Always)
                         result.Add(member);
                 }
             return result;

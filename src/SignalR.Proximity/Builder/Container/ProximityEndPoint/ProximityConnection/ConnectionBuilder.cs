@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace SignalR.Proximity
 {
@@ -22,7 +23,7 @@ namespace SignalR.Proximity
             Services.AddSingleton<Retries>();
             Services.AddSingleton<HubConnectionBuilderConfigure<TContract>>();
             Services.AddSingleton(p => p.GetRequiredService<HubConnectionBuilderConfigure<TContract>>().Configure(build));
-            Services.AddSingleton(p => p.GetRequiredService<IHubConnectionBuilder>().Build());
+            Services.AddSingleton(p => ExpectMessages(p.GetRequiredService<IHubConnectionBuilder>().Build(), p.GetRequiredService<ArgumentFormat>()));
 
             Services.AddSingleton(p => new SendQueue(typeof(TContract), p.GetService<ApplicationServices>()?.Provider.GetService<ILogger<INotifier<TContract>>>()));
             Services.AddSingleton<JoinedGroups>();
@@ -36,6 +37,14 @@ namespace SignalR.Proximity
             Services.AddSingleton<IConnection<TContract>, Connection<TContract>>();
         }
         public IServiceCollection Services { get; }
+
+        /// <summary>A connection may only send, and still be a target: without this, SignalR logs an error for each message that nobody receives.</summary>
+        private static HubConnection ExpectMessages(HubConnection connection, ArgumentFormat format)
+        {
+            foreach (var (key, method) in ContractMethods<TContract>.ByKey)
+                connection.On(key, format.GetTypes(method), _ => Task.CompletedTask);
+            return connection;
+        }
 
         public IConnection<TContract> Build()
         {

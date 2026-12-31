@@ -23,4 +23,9 @@ export class HubLink {
     enqueue(item: () => Promise<void>, problem: string): Promise<void> {
         return Reported.of(this.queue.send(item), problem, this.report);
     }
+
+    /** The same, once the previous items are over and before the next ones start. */
+    enqueueAlone(item: () => Promise<void>, problem: string): Promise<void> {
+        return Reported.of(this.queue.sendAlone(item), problem, this.report);
+    }
 }

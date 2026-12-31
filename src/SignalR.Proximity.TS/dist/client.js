@@ -8,6 +8,9 @@ export class ProximityClient {
         this._groups = _groups;
         this._report = _report;
         this._attached = new Map();
+        // A connection may only send, and still be a target: without this, SignalR warns about each message that nobody receives.
+        for (const key of Object.values(_contract.signatures).flatMap(keysOf))
+            _connection.on(key, () => { });
     }
     /**
      * Calls the methods of this object when messages arrive. Attaching it again changes nothing. An error of a method is logged.

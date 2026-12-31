@@ -22,15 +22,15 @@ namespace SignalR.Proximity
             _queue = queue;
         }
 
-        // Both in the queue, so as not to overtake a notification sent before.
-        public Task JoinAsync(string[] groups) => _queue.SendAsync(async () =>
+        // Both in the queue, so as not to overtake a notification sent before. Alone, so that the names change in the same order as on the server.
+        public Task JoinAsync(string[] groups) => _queue.SendAloneAsync(async () =>
         {
             await InteractAsync(ClientScopeDefinition.JoinGroups(groups)).ConfigureAwait(false);
             lock (_names)
                 _names.UnionWith(groups);
         });
 
-        public Task QuitAsync(string[] groups) => _queue.SendAsync(() =>
+        public Task QuitAsync(string[] groups) => _queue.SendAloneAsync(() =>
         {
             // First: a group that the application leaves during a cut must not come back.
             lock (_names)
@@ -51,7 +51,7 @@ namespace SignalR.Proximity
 
         /// <summary>For a connection that is back after a cut.</summary>
         // In the queue, so as to know the groups joined and quitted before.
-        public Task JoinAgainAsync(CancellationToken cancellationToken) => _queue.SendAsync(() =>
+        public Task JoinAgainAsync(CancellationToken cancellationToken) => _queue.SendAloneAsync(() =>
         {
             string[] names;
             lock (_names)

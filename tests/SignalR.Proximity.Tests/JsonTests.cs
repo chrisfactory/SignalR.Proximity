@@ -122,6 +122,65 @@ public class JsonTests
     }
 
     [Fact]
+    public async Task Every_type_has_its_form_on_the_wire()
+    {
+        await using var server = await StartAsync();
+        var raw = await server.ConnectRawAsync<ITestContract>();
+        var messages = Listen<ITestContract>(raw, nameof(ITestContract.All));
+        var value = new Everything
+        {
+            Id = Guid.Empty, Byte = 1, Short = -2, ULong = ulong.MaxValue, Decimal = 1.10m, Char = 'é', Bytes = [1, 2],
+            DateTime = new DateTime(2026, 12, 29, 1, 2, 3, DateTimeKind.Utc), DateTimeOffset = new DateTimeOffset(2026, 12, 29, 1, 2, 3, TimeSpan.FromHours(2)),
+            Time = new TimeOnly(1, 2), Duration = TimeSpan.FromHours(30), Link = new Uri("https://example.org/a"), Raw = JsonSerializer.SerializeToElement(new { A = 1 }), Any = "x",
+            State = State.InProgress, Rights = Rights.Read | Rights.Write, Card = new Card("c"), Names = ["n", null], States = [State.Waiting], Scores = new() { ["Key"] = null },
+            ByState = new() { [State.InProgress] = [new Card("d")] }, URLPath = "/p", Renamed = "r", Secret = "secret",
+        };
+
+        await (await server.ConnectAsync<ITestContract>()).Notifier.ToAll().NotifyAndWaitAsync(t => t.All(value, null));
+
+        await Eventually.TrueAsync(() => messages.Count == 1);
+        AssertSame("""
+            {"id":"00000000-0000-0000-0000-000000000000","byte":1,"short":-2,"uLong":18446744073709551615,"decimal":1.10,"char":"é","bytes":"AQI=",
+             "dateTime":"2026-12-29T01:02:03Z","dateTimeOffset":"2026-12-29T01:02:03+02:00","time":"01:02:00","duration":"1.06:00:00","link":"https://example.org/a",
+             "raw":{"A":1},"any":"x","count":null,"state":"InProgress","rights":"Read, Write","card":{"title":"c"},"names":["n",null],"states":["Waiting"],"scores":{"Key":null},
+             "byState":{"InProgress":[{"title":"d"}]},"page":{"items":[]},"numbers":{"items":[]},"parent":null,"urlPath":"/p","custom-name":"r"}
+            """, messages[0]);
+    }
+
+    [Fact]
+    public async Task What_a_derived_class_adds_is_not_sent()
+    {
+        await using var server = await StartAsync();
+        var raw = await server.ConnectRawAsync<ITestContract>();
+        var messages = Listen<ITestContract>(raw, nameof(ITestContract.Move));
+
+        await (await server.ConnectAsync<ITestContract>()).Notifier.ToAll().NotifyAndWaitAsync(t => t.Move(new SecretStep { FullName = "read", State = State.InProgress, Total = 3, Day = Step.Day }));
+
+        await Eventually.TrueAsync(() => messages.Count == 1);
+        AssertSame(Expected, messages[0]);
+    }
+
+    private sealed class SecretStep : Step { public string Password { get; set; } = "secret"; }
+
+    [Theory]
+    [InlineData("", "{\"FullName\":\"a\"}")]
+    [InlineData("[ProximityJson]", "{\"fullName\":\"a\"}")]
+    public void The_form_of_an_assembly_applies_to_its_contracts_unless_they_choose(string onContract, string expected)
+    {
+        var assembly = GeneratorRun.Of($$"""
+            [assembly: ProximityJson(Naming = ProximityJsonNaming.Unchanged)]
+            public record Dto(string FullName);
+            [TypeScript] {{onContract}} public interface IContract { void Call(Dto dto); }
+            """).Assembly!;
+        var contract = assembly.GetType("IContract")!;
+        var write = typeof(ProximityJsonAttribute).Assembly.GetType("SignalR.Proximity.ContractJson`1")!.MakeGenericType(contract).GetMethod("Write")!;
+
+        var written = (object?[])write.Invoke(null, [contract.GetMethod("Call"), new[] { Activator.CreateInstance(assembly.GetType("Dto")!, "a") }])!;
+
+        Assert.Equal(expected, ((JsonElement)written[0]!).GetRawText());
+    }
+
+    [Fact]
     public async Task What_cannot_be_written_is_an_error_for_the_sender()
     {
         await using var server = await StartAsync();
@@ -189,7 +248,12 @@ public class JsonTests
     private static List<string> Listen<TContract>(HubConnection raw, string method)
     {
         var messages = new List<string>();
-        raw.On<JsonElement>(MethodDescriptor.GetMethodKey(typeof(TContract).GetMethod(method)!), e => { lock (messages) messages.Add(e.GetRawText()); });
+        var key = typeof(TContract).GetMethod(method)!;
+        raw.On(MethodDescriptor.GetMethodKey(key), [.. key.GetParameters().Select(_ => typeof(JsonElement))], arguments =>
+        {
+            lock (messages) messages.Add(((JsonElement)arguments[0]!).GetRawText());
+            return Task.CompletedTask;
+        });
         return messages;
     }
 

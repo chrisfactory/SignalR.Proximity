@@ -60,7 +60,7 @@ export class ProximityEndPoint {
         if (this._userName) {
             options.headers = { ...options.headers, username: this._userName };
             // WebSockets have no header in a browser.
-            url += `?username=${encodeURIComponent(this._userName)}`;
+            url += `${url.includes("?") ? "&" : "?"}username=${encodeURIComponent(this._userName)}`;
         }
         const retries = new Retries(this._retryPolicy);
         if (options.accessTokenFactory)

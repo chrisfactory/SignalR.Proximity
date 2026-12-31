@@ -16,6 +16,8 @@ export class ProximityClient<TContract extends object> {
         private readonly _groups: JoinedGroups,
         private readonly _report: Report
     ) {
+        // A connection may only send, and still be a target: without this, SignalR warns about each message that nobody receives.
+        for (const key of Object.values<Signature>(_contract.signatures).flatMap(keysOf)) _connection.on(key, () => { });
     }
 
     /**

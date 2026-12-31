@@ -41,3 +41,52 @@ jobs:
 
     - name: Test
       run: dotnet test tests/SignalR.Proximity.Tests --no-build
+
+  # The packages of a release are made by the same script: a change that breaks them shows here first.
+  packages:
+    name: Packages, made and used
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: '11.0.x'
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '22.x'
+
+    - name: Create the packages
+      run: ./tests/packaging/pack.sh 0.0.0-check
+
+    - name: Check the packages and use them
+      run: dotnet run tests/packaging/Check.cs -- packages 0.0.0-check
+
+  samples:
+    name: Samples
+    runs-on: windows-latest # WPF
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: '11.0.x'
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '22.x'
+
+    - name: Build the .NET samples
+      run: dotnet build SignalR.Proximity.slnx -c Release
+
+    - name: Build the React sample
+      shell: bash # stops at the first error
+      working-directory: ./sample/sample-react
+      run: |
+        npm --prefix ../../src/SignalR.Proximity.TS ci
+        npm ci
+        npm run build
+        npm run lint

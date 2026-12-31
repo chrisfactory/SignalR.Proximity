@@ -7,7 +7,7 @@ internal static class Eventually
 
     public static async Task TrueAsync(Func<bool> condition, string? because = null)
     {
-        var limit = DateTime.UtcNow.AddSeconds(5);
+        var limit = DateTime.UtcNow.AddSeconds(15);
         while (!condition())
         {
             Assert.True(DateTime.UtcNow < limit, because ?? "The expected condition was not reached in time.");

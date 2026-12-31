@@ -18,4 +18,6 @@ export declare class HubLink {
     interact(scope: Scope, key?: string | null, args?: readonly unknown[]): Promise<void>;
     /** Runs in the queue. The error goes to whoever awaits the result, or to the logger. */
     enqueue(item: () => Promise<void>, problem: string): Promise<void>;
+    /** The same, once the previous items are over and before the next ones start. */
+    enqueueAlone(item: () => Promise<void>, problem: string): Promise<void>;
 }

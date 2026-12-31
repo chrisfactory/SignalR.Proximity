@@ -232,6 +232,7 @@ public class ConnectionsHubTests
         var admin = careless.Connect<IProximityManagement>("admin");
         await admin.StartAsync();
         await Assert.ThrowsAnyAsync<Exception>(() => admin.Notifier.ToAll().NotifyAndWaitAsync(c => c.Disconnect()));
+        await Task.Delay(Eventually.Quiet);
         Assert.False(page.WasCut);
         var program = careless.Services.GetRequiredService<IProximityEndPoint>().Connect<IProximityManagement>();
         await program.StartAsync();
@@ -255,6 +256,7 @@ public class ConnectionsHubTests
         var monitoring = (await FollowAsync(server)).Connection.Notifier;
         await RefusedAsync("only List can be asked", monitoring.ToAll().NotifyAndWaitAsync(c => c.Listed([])));
         await RefusedAsync("no hub of this program serves the contract 'nothing'", monitoring.ToAll().NotifyAndWaitAsync(c => c.List("nothing")));
+        await Task.Delay(Eventually.Quiet);
         Assert.False(page.WasCut);
         // Groups are not about the contract.
         await admin.Client.JoinGroupsAsync("red");
@@ -329,6 +331,7 @@ public class ConnectionsHubTests
 
         await node.GetAsync("disconnect", "ada", new[] { ContractName.Of<IOther>() });
         await Eventually.TrueAsync(() => other.HasComeBack);
+        await Task.Delay(Eventually.Quiet);
         Assert.False(ada.WasCut);
         await node.GetAsync("disconnect", "ada");
 

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -63,8 +64,16 @@ namespace SignalR.Proximity.Hosting
             // A backplane only sends the bytes of the protocols of the application: local connections then do without the sender.
             var withSender = services.GetRequiredService<HubLifetimeManager<THub>>() is DefaultHubLifetimeManager<THub>;
             // The lifetime manager is the one of remote connections, hence the same groups and the same clients.
-            return ActivatorUtilities.CreateInstance<HubConnectionHandler<THub>>(services, new LocalProtocol.Resolver(application, withSender));
+            return ActivatorUtilities.CreateInstance<HubConnectionHandler<THub>>(services, new LocalProtocol.Resolver(application, withSender),
+                OptionsWithoutLimit<HubOptions>(services), OptionsWithoutLimit<HubOptions<THub>>(services));
         }
+
+        /// <summary>The options of the application, without the largest message: it protects from remote clients, and would cut a connection that is never cut.</summary>
+        private static IOptions<TOptions> OptionsWithoutLimit<TOptions>(IServiceProvider services) where TOptions : HubOptions, new() =>
+            Options.Create(new OptionsFactory<TOptions>(
+                services.GetServices<IConfigureOptions<TOptions>>(),
+                services.GetServices<IPostConfigureOptions<TOptions>>().Append(new PostConfigureOptions<TOptions>(null, o => o.MaximumReceiveMessageSize = null)),
+                services.GetServices<IValidateOptions<TOptions>>()).Create(Options.DefaultName));
 
         /// <summary>
         /// Finds the only hub of the contract or, when there are several, the one a remote client would reach.

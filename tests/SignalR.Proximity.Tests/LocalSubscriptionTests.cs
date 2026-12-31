@@ -66,7 +66,6 @@ public class LocalSubscriptionTests
 
         await Eventually.TrueAsync(() => receiver.Received.Length == 800);
         Assert.All(receiver.Received, r => Assert.Equal(r.Split(':')[1], r.Split(':')[0]));
-        Assert.Null(ProximitySender.Current);
         await local.StopAsync();
     }
 

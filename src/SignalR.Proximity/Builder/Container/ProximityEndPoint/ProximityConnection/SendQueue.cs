@@ -8,13 +8,22 @@ using System.Threading.Tasks;
 namespace SignalR.Proximity
 {
     /// <summary>
-    /// Everything a connection sends: one item at a time, in the order they came.
+    /// Everything a connection sends, in the order it came.
     /// </summary>
+    /// <remarks>
+    /// An item starts without waiting for the answers to the previous ones: otherwise each message would cost a round trip to the server.
+    /// The order holds because the connection writes its calls in the order they start, and the server runs the calls of a client one at a time
+    /// (MaximumParallelInvocationsPerClient, 1 by default). An item that must see the result of the others is alone.
+    /// </remarks>
     internal sealed class SendQueue
     {
         public const int Capacity = 10_000;
 
-        private readonly Channel<Func<Task>> _items = Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(Capacity) { SingleReader = true });
+        /// <summary>How many items wait for their answer at the same time.</summary>
+        private const int MostUnderWay = 100;
+
+        private readonly SemaphoreSlim _free = new SemaphoreSlim(MostUnderWay);
+        private readonly Channel<(Func<Task> Send, bool IsAlone)> _items = Channel.CreateBounded<(Func<Task>, bool)>(new BoundedChannelOptions(Capacity) { SingleReader = true });
         // Apart from the notifications, which a slow callback must not hold up.
         private readonly Channel<Action> _errors = Channel.CreateBounded<Action>(new BoundedChannelOptions(Capacity) { SingleReader = true });
         private readonly string _contract;
@@ -53,17 +62,22 @@ namespace SignalR.Proximity
         public void Post(Func<Task> send)
         {
             Start();
-            if (!_items.Writer.TryWrite(InCurrentContext(send)))
+            if (!_items.Writer.TryWrite((InCurrentContext(send), false)))
                 Report(new InvalidOperationException($"The notification is not sent: {Capacity} others are already waiting."));
         }
 
         /// <summary>Adds an item and waits for its result. Its error goes to the caller.</summary>
-        public async Task SendAsync(Func<Task> send, CancellationToken cancellationToken = default)
+        public Task SendAsync(Func<Task> send) => SendAsync(send, false, default);
+
+        /// <summary>The same, once the previous items are over and before the next ones start.</summary>
+        public Task SendAloneAsync(Func<Task> send, CancellationToken cancellationToken = default) => SendAsync(send, true, cancellationToken);
+
+        private async Task SendAsync(Func<Task> send, bool isAlone, CancellationToken cancellationToken)
         {
             Start();
             send = InCurrentContext(send);
             var result = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            await _items.Writer.WriteAsync(async () =>
+            await _items.Writer.WriteAsync((async () =>
             {
                 try
                 {
@@ -74,12 +88,12 @@ namespace SignalR.Proximity
                 {
                     result.SetException(ex);
                 }
-            }, cancellationToken).ConfigureAwait(false);
+            }, isAlone), cancellationToken).ConfigureAwait(false);
             await result.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>Waits for everything added so far to be sent.</summary>
-        public Task FlushAsync(CancellationToken cancellationToken) => SendAsync(() => Task.CompletedTask, cancellationToken);
+        public Task FlushAsync(CancellationToken cancellationToken) => SendAloneAsync(() => Task.CompletedTask, cancellationToken);
 
         /// <summary>Waits for everything added so far to be sent, and gives up once nothing has moved for a while.</summary>
         /// <exception cref="OperationCanceledException">Nothing moves any more.</exception>
@@ -160,18 +174,29 @@ namespace SignalR.Proximity
 
         private async Task RunAsync()
         {
-            await foreach (var send in _items.Reader.ReadAllAsync().ConfigureAwait(false))
+            await foreach (var (send, isAlone) in _items.Reader.ReadAllAsync().ConfigureAwait(false))
             {
-                try
-                {
-                    await send().ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Report(ex);
-                }
-                Interlocked.Increment(ref _done);
+                var places = isAlone ? MostUnderWay : 1;
+                for (var i = 0; i < places; i++)
+                    await _free.WaitAsync().ConfigureAwait(false);
+                var sent = RunAsync(send, places);
+                if (isAlone)
+                    await sent.ConfigureAwait(false);
             }
+        }
+
+        private async Task RunAsync(Func<Task> send, int places)
+        {
+            try
+            {
+                await send().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Report(ex);
+            }
+            Interlocked.Increment(ref _done);
+            _free.Release(places);
         }
     }
 }
