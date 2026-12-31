@@ -27,6 +27,8 @@ export declare class LatestCalls {
     private _sendOrGiveUp;
     /** There was no cut since, or it is not known yet: the call would fail again. */
     private _hasFailedHere;
+    /** A newer call replaces it, but a refusal must be told. */
+    private _tellIfRefused;
     private _send;
     private _report;
 }

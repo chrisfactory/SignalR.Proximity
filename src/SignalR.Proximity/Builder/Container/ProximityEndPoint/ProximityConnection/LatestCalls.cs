@@ -60,6 +60,9 @@ namespace SignalR.Proximity
                     slot = new Slot(target, method, key, Elapsed);
                     slots.Add((method, key), slot);
                 }
+                // A newer call replaces it, but a refusal must be told.
+                if (slot.Waiting is { Error: HubException refusal } replaced && HasFailedHere(replaced))
+                    _queue.Report(refusal);
                 slot.Delay = delay;
                 slot.Latest = call;
                 slot.Waiting = call;

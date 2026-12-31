@@ -44,6 +44,8 @@ export class LatestCalls {
             slots.set(name, slot);
             this._count++;
         }
+        if (slot.waiting)
+            this._tellIfRefused(slot.waiting);
         slot.delay = delay;
         slot.latest = slot.waiting = { send };
         this._advance(slot);
@@ -110,6 +112,12 @@ export class LatestCalls {
     _hasFailedHere(call) {
         return call.failure !== undefined && call.connection === this._connections && this._status.state === "Connected";
     }
+    /** A newer call replaces it, but a refusal must be told. */
+    _tellIfRefused(call) {
+        if (call.failure)
+            setTimeout(() => { if (this._hasFailedHere(call))
+                this._report(call.failure.error); }, timeToNoticeACut);
+    }
     _send(slot, call) {
         slot.waiting = undefined;
         slot.underWay++;
@@ -125,10 +133,8 @@ export class LatestCalls {
                 slot.waiting = call;
                 this._pause(slot, Math.max(slot.delay, timeToNoticeACut));
             }
-            // A newer call replaces it, but a refusal must be told.
             else
-                setTimeout(() => { if (this._hasFailedHere(call))
-                    this._report(error); }, timeToNoticeACut);
+                this._tellIfRefused(call);
         }).then(() => {
             slot.underWay--;
             this._advance(slot);

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SignalR.Proximity.Hosting;
 
@@ -48,6 +49,7 @@ public sealed class TestServer : IAsyncDisposable
         builder.Logging.ClearProviders();
         if (logs != null) builder.Logging.AddProvider(logs);
         builder.WebHost.UseUrls(address);
+        builder.Services.AddSingleton<IStartupFilter, ClosedOnceStopping>();
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<IUserIdProvider, QueryUserIdProvider>();
         Hosting.IServiceCollectionExtensions.AddProximity(builder.Services);
@@ -62,6 +64,21 @@ public sealed class TestServer : IAsyncDisposable
         await app.StartAsync();
         var url = location == HubLocation.Local ? "" : app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         return new TestServer(app, url, location, logs);
+    }
+
+    /// <summary>Kestrel still accepts clients for a moment after SignalR has closed its connections: one that comes back then would keep the server for thirty seconds.</summary>
+    private sealed class ClosedOnceStopping(IHostApplicationLifetime lifetime) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, following) =>
+            {
+                if (!lifetime.ApplicationStopping.IsCancellationRequested) return following(context);
+                context.Abort();
+                return Task.CompletedTask;
+            });
+            next(app);
+        };
     }
 
     /// <summary>Connects with the public .NET client. Only the registration of the end point depends on the location of the hub.</summary>

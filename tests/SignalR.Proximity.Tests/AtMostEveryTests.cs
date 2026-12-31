@@ -455,9 +455,11 @@ public class AtMostEveryTests
 
     /// <summary>A refusal of each progress is told, even while newer ones replace it.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Refusals_are_told_while_calls_go_on(bool fromPage)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 200)] // the refusal comes before the next call
+    [InlineData(true, 200)]
+    public async Task Refusals_are_told_while_calls_go_on(bool fromPage, int spacing)
     {
         await using var server = await StartServerAsync();
         var ada = await ConnectAsync(server);
@@ -469,9 +471,10 @@ public class AtMostEveryTests
         var clock = Stopwatch.StartNew();
         for (var i = 0; !IsTold(); i++)
         {
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "Nothing is told while the calls go on.");
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), "Nothing is told while the calls go on.");
             if (fromPage) await page.GetAsync("latest", 5, null, "ada", "Text", $"{i}");
             else await ada.Notifier.ToAll().AtMostEvery(TimeSpan.FromMilliseconds(5)).NotifyAsync(t => t.Text($"{i}"));
+            await Task.Delay(spacing);
             await Task.Yield();
         }
     }
