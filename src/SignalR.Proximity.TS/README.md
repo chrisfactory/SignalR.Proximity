@@ -98,7 +98,7 @@ const endPoint = new ProximityEndPoint("https://hub.example")
 cnx.notifier.atMostEvery(1000).toUsers("ada").Progress(42);
 cnx.notifier.atMostEvery(1000, file.name).toUsers("ada").Progress(42);   // several files do not replace each other
 ```
-These calls return nothing to wait for. Errors go to the logger.
+Send the end without `atMostEvery`: it does not overtake the last progress. After a cut, the last progress may arrive again, even after the end. These calls return nothing to wait for. Errors go to the logger.
 
 **Staying connected.** The same rule applies to the first `start()` and after each cut:
 - by default, the client tries at once, then after 2, 10 and 30 seconds, and gives up;

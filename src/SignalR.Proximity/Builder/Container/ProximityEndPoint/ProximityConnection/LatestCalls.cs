@@ -25,15 +25,14 @@ namespace SignalR.Proximity
         private readonly SendQueue _queue;
         private readonly ConnectionStatus _status;
         private volatile int _count;
-        private int _connections;
 
         public LatestCalls(SendQueue queue, ConnectionStatus status)
         {
             _queue = queue;
             _status = status;
-            status.OnStateChanged(state =>
+            status.OnStateChanged(_ =>
             {
-                Observe(state);
+                Observe();
                 return Task.CompletedTask;
             });
         }
@@ -53,7 +52,8 @@ namespace SignalR.Proximity
                     {
                         if (slots.Count == 0)
                             _targets.Remove(target);
-                        _queue.Report(new InvalidOperationException($"The notification is not sent: {SendQueue.Capacity} others, for other targets or keys, are already waiting."));
+                        // Too many to remember: this one leaves as any other.
+                        _queue.Post(send);
                         return;
                     }
                     _count++;
@@ -74,9 +74,11 @@ namespace SignalR.Proximity
                 return action();
             lock (_lock)
             {
-                if (CanSend && _targets.TryGetValue(Name(scope), out var slots))
+                // Without waiting for the state to be Connected: SignalR may already be, and the message would then be the first one.
+                if (_targets.TryGetValue(Name(scope), out var slots))
                     foreach (var slot in slots.Values)
-                        Send(slot);
+                        if (slot.Waiting is { } call && !HasFailedHere(call))
+                            Send(slot, call);
                 return action();
             }
         }
@@ -86,20 +88,16 @@ namespace SignalR.Proximity
         {
             lock (_lock)
                 foreach (var slot in _targets.Values.SelectMany(s => s.Values))
-                    Send(slot);
+                    SendOrGiveUp(slot);
         }
 
         private bool CanSend => _status.State is HubConnectionState.Connected or HubConnectionState.Disconnected;
 
-        private void Observe(HubConnectionState state)
+        private void Observe()
         {
             lock (_lock)
-            {
-                if (state == HubConnectionState.Connected)
-                    _connections++;
                 foreach (var slot in _targets.Values.SelectMany(s => s.Values).ToArray())
                     Advance(slot);
-            }
         }
 
         private void Elapsed(Slot slot)
@@ -128,23 +126,31 @@ namespace SignalR.Proximity
             // Else a change of state comes here again.
             if (CanSend)
             {
-                Send(slot);
+                SendOrGiveUp(slot);
                 Pause(slot, slot.Delay);
             }
         }
 
-        private void Send(Slot slot)
+        private void SendOrGiveUp(Slot slot)
         {
             if (slot.Waiting is not { } call)
                 return;
-            slot.Waiting = null;
-            if (call.Error != null && call.Connection == _connections && _status.State == HubConnectionState.Connected)
+            if (!HasFailedHere(call))
             {
-                // There was no cut: it would fail again.
-                _queue.Report(call.Error);
+                Send(slot, call);
                 return;
             }
-            call.Connection = _connections;
+            slot.Waiting = null;
+            _queue.Report(call.Error!);
+        }
+
+        /// <summary>There was no cut since, or it is not known yet: the call would fail again.</summary>
+        private bool HasFailedHere(Call call) => call.Error != null && call.Connection == _status.Connections && _status.State == HubConnectionState.Connected;
+
+        private void Send(Slot slot, Call call)
+        {
+            slot.Waiting = null;
+            call.Connection = _status.Connections;
             slot.UnderWay++;
             // Waits for its turn when the queue is full.
             _ = _queue.SendAsync(() => SendAsync(slot, call));
@@ -164,7 +170,8 @@ namespace SignalR.Proximity
             lock (_lock)
             {
                 slot.UnderWay--;
-                if (error is HubException || (error != null && _status.State == HubConnectionState.Disconnected))
+                // SignalR also gives a HubException when the server closes the connection with an error: only the next states tell a refusal from a cut.
+                if (error != null && (_status.State == HubConnectionState.Disconnected || (error is HubException && slot.Latest != call)))
                     _queue.Report(error);
                 else if (error != null && slot.Latest == call)
                 {

@@ -28,7 +28,8 @@ export interface ProximityNotifier<TContract> extends ProximityTargets<Sender<TC
      * For a state that changes often, such as a progress: sends no more than one call per delay, the latest. The first one leaves at once, and the last one always arrives.
      *
      * A call only replaces the one that waits on the same connection, for the same targets, with the same method and the same key. When the connection is cut, the latest
-     * leaves once it is back, and may then arrive twice. `stop()` sends what waits. What is sent to the same targets without a delay does not overtake what waits.
+     * leaves once it is back. When the cut hides whether it had arrived, it leaves again: it may arrive twice, even after a message sent since. If the connection does not come back,
+     * or is not started, the error goes to the logger. `stop()` sends what waits. What is sent to the same targets without `atMostEvery` does not overtake what waits: send the end of a progress so. Two methods that both have a delay keep no order between them.
      * @param delay The shortest time between two calls, in milliseconds.
      * @param key What the call is about, when the same method tells the state of several things: the file of a progress, for instance.
      */

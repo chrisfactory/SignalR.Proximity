@@ -40,7 +40,8 @@ export class LatestCalls {
         let slot = this._targets.get(target)?.get(name);
         if (!slot) {
             if (this._count >= SendQueue.capacity) {
-                this._report(new Error(`Not sent: ${SendQueue.capacity} others, for other targets or keys, are already waiting.`));
+                // Too many to remember: this one leaves as any other.
+                this._link.queue.send(send).catch(error => this._report(error));
                 return;
             }
             const slots = this._targets.get(target) ?? new Map<string, Slot>();
@@ -60,9 +61,12 @@ export class LatestCalls {
         this._advance(slot);
     }
 
-    /** What waits for these targets leaves now: an ordinary message does not overtake it. */
+    /**
+     * What waits for these targets leaves now: an ordinary message does not overtake it.
+     * Without waiting for the state to be Connected: SignalR may already be, and the message would then be the first one.
+     */
     sendWaiting(scope: Scope): void {
-        if (this._count === 0 || !this._canSend) return;
+        if (this._count === 0) return;
         for (const slot of this._targets.get(nameOf(scope))?.values() ?? []) this._send(slot);
     }
 

@@ -100,8 +100,8 @@ A progress may change hundreds of times per second, while only its latest value 
 await cnx.Notifier.ToUsers("ada").AtMostEvery(TimeSpan.FromSeconds(1)).NotifyAsync(t => t.Progress(42));
 ```
 - **A call only replaces the one that waits** on the same connection, for the same targets, with the same method. When a method tells the state of several things, name each of them, or they replace each other: `AtMostEvery(delay, key: file.Name)`.
-- **What is sent to the same targets without `AtMostEvery` does not overtake what waits**: `Finished` arrives after the last `Progress`. The targets must be named the same way: `ToAll()` may overtake what waits for `ToUsers("ada")`.
-- **During a cut, the latest call waits** for the connection to come back, instead of being lost as others are. One that was under way then leaves again: it may arrive twice.
+- **What is sent to the same targets without `AtMostEvery` does not overtake what waits**: `Finished` arrives after the last `Progress`. Send `Finished` without `AtMostEvery`, and name the targets the same way: `ToAll()` may overtake what waits for `ToUsers("ada")`.
+- **During a cut, the latest call waits** for the connection to come back, instead of being lost as others are. When the cut hides whether it had arrived, it leaves again: it may arrive twice, even after `Finished`. If the connection does not come back, the error goes to the logger.
 - `StopAsync` sends what waits. Errors go to the logger, as for any `NotifyAsync`. `NotifyAndWaitAsync` is refused: a call that is replaced has no result.
 
 ### Errors and order

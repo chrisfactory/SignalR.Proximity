@@ -26,6 +26,10 @@ public class AtMostEveryTests
         public volatile TaskCompletionSource? Hold;
         public volatile bool Refuses;
 
+        /// <summary>Until then, SignalR is connected but the clients are not ready.</summary>
+        public volatile TaskCompletionSource? Ready;
+        public volatile int Asked;
+
         /// <summary>The first argument of each call, with its targets when there are some.</summary>
         public string[] Texts => [.. _calls.Select(c => c.Text)];
 
@@ -51,7 +55,12 @@ public class AtMostEveryTests
         public async ValueTask<object?> InvokeMethodAsync(HubInvocationContext context, Func<HubInvocationContext, ValueTask<object?>> next)
         {
             var request = (ProximityHubRequest)context.HubMethodArguments[0]!;
-            if (request.Scope!.Request!.StartsWith("Client.")) return await next(context);
+            if (request.Scope!.Request!.StartsWith("Client."))
+            {
+                Asked++;
+                if (Ready is { } ready) await ready.Task;
+                return await next(context);
+            }
             if (Refuses) throw new HubException("refused");
             var targets = string.Concat((request.Scope.Arguments ?? []).Prepend(request.Scope.Argument).Where(a => a != null).Select(a => a + ":"));
             _calls.Enqueue((targets + ((object[])context.HubMethodArguments[1]!)[0], _clock.Elapsed));
@@ -444,16 +453,99 @@ public class AtMostEveryTests
         Assert.DoesNotContain("changed", _watch.Texts[1]);
     }
 
-    /// <summary>Nothing is kept once it has left, and a flood of keys has a limit.</summary>
+    /// <summary>SignalR is connected a little before the connection is ready: a message that leaves in between reaches the server.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_end_does_not_overtake_the_last_one_while_the_connection_becomes_ready(bool isBack)
+    {
+        await using var server = await StartServerAsync();
+        var ada = isBack ? await ConnectAsync(server) : server.Connect<ITestContract>("ada", b => b.KeepConnected(TimeSpan.FromMilliseconds(100)));
+        var ready = _watch.Ready = new TaskCompletionSource();
+        var asked = _watch.Asked;
+        var started = isBack ? Task.FromResult(true) : ada.StartAsync();
+        if (isBack) _watch.Cut();
+        await Eventually.TrueAsync(() => _watch.Asked > asked);
+
+        await ada.Notifier.ToAll().AtMostEvery(Short).NotifyAsync(t => t.Text("99"));
+        await ada.Notifier.ToAll().NotifyAsync(t => t.Text("finished"));
+        _watch.Ready = null;
+        ready.SetResult();
+
+        Assert.True(await started);
+        await ReachedAsync("99", "finished");
+    }
+
     [Fact]
-    public async Task Many_keys_are_all_sent_up_to_the_limit_of_the_queue()
+    public async Task The_end_does_not_overtake_the_last_one_of_a_page_that_comes_back()
+    {
+        await using var server = await StartServerAsync();
+        await using var page = await NodeClient.StartAsync(server.Url, keepConnected: true, logger: "function");
+        await page.GetAsync("started");
+        var ready = _watch.Ready = new TaskCompletionSource();
+        var asked = _watch.Asked;
+        _watch.Cut();
+        await Eventually.TrueAsync(() => _watch.Asked > asked);
+
+        await page.GetAsync("latest", 20, null, "ada", "Text", "99");
+        var end = page.GetAsync("sendTo", "toUsers", new[] { "ada" }, "Text", "finished");
+        _watch.Ready = null;
+        ready.SetResult();
+        await end;
+        await ReachedAsync("ada:99", "ada:finished");
+    }
+
+    /// <summary>The callbacks run one after the other: that of the application delays those that follow.</summary>
+    [Fact]
+    public async Task What_was_under_way_leaves_again_even_when_a_callback_is_slow()
+    {
+        await using var server = await StartServerAsync();
+        var ada = await ConnectAsync(server);
+        using var slow = ada.OnStateChanged(state => { if (state == HubConnectionState.Reconnecting) Thread.Sleep(2500); });
+        var hold = _watch.Hold = new TaskCompletionSource();
+        await ada.Notifier.ToAll().AtMostEvery(TimeSpan.FromMilliseconds(20)).NotifyAsync(t => t.Text("100"));
+        await ReachedAsync("100");
+
+        _watch.Cut();
+        _watch.Hold = null;
+        hold.SetException(new IOException("cut"));
+        await ReachedAsync("100", "100");
+        Assert.Empty(_errors);
+    }
+
+    /// <summary>SignalR then ends the calls as if the server had refused them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_was_under_way_leaves_again_when_the_server_closes_with_an_error(bool fromPage)
+    {
+        await using var server = await StartServerAsync();
+        var ada = await ConnectAsync(server);
+        await using var page = await NodeClient.StartAsync(server.Url, keepConnected: true, logger: "function");
+        await page.GetAsync("started");
+        var hold = _watch.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (fromPage) await page.GetAsync("latest", 20, null, "ada", "Text", "100");
+        else await ada.Notifier.ToUsers("ada").AtMostEvery(TimeSpan.FromMilliseconds(20)).NotifyAsync(t => t.Text("100"));
+        await ReachedAsync("ada:100");
+
+        var tooLong = new string('x', 40_000);
+        var refused = fromPage ? page.RunAsync("sendTo", "toUsers", new[] { "bob" }, "Text", tooLong) : ada.Notifier.ToUsers("bob").NotifyAsync(t => t.Text(tooLong));
+        await Task.Delay(300);
+        _watch.Hold = null;
+        hold.SetException(new IOException("cut"));
+        await refused;
+        await ReachedAsync("ada:100", "ada:100");
+    }
+
+    /// <summary>Beyond what is remembered, a call leaves as any other: it is not lost.</summary>
+    [Fact]
+    public async Task However_many_keys_are_all_sent()
     {
         await using var server = await StartServerAsync();
         var ada = await ConnectAsync(server);
         for (var i = 0; i < 10_000 + 5; i++)
             await ada.Notifier.ToAll().AtMostEvery(Endless, $"{i}").NotifyAsync(t => t.Text("x"));
-        await Eventually.TrueAsync(() => _errors.Count == 5);
-        Assert.All(_errors, e => Assert.Contains("already waiting", e.Message));
-        await Eventually.TrueAsync(() => _watch.Texts.Length == 10_000);
+        await Eventually.TrueAsync(() => _watch.Texts.Length == 10_000 + 5);
+        Assert.Empty(_errors);
     }
 }
